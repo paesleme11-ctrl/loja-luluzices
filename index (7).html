@@ -185,6 +185,21 @@ tbody tr.clicavel:hover td{background:#fff8f9}
 /* Gráficos da visão geral */
 .dashboard-graficos{grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);align-items:stretch;gap:18px}
 .dashboard-oportunidades{grid-column:1/-1}
+.dashboard-followup{grid-column:1/-1}
+.followup-overview-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.followup-overview-head p{margin:0;max-width:650px}
+.followup-status{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:999px;background:#f7f1f2;color:var(--muted);font-size:12px}
+.followup-status i{width:8px;height:8px;border-radius:50%;background:#c8b8ba}
+.followup-status.on i{background:#26a879}.followup-status.off i{background:#d89042}
+.followup-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.followup-etapa{min-width:0;padding:13px;border:1px solid #eee5e6;border-radius:13px;background:linear-gradient(160deg,#fff,#fdf9fa)}
+.followup-etapa-top{display:flex;align-items:center;gap:9px;min-height:49px}
+.followup-numero{width:29px;height:29px;flex:none;display:grid;place-items:center;border-radius:10px;color:#fff;background:var(--accent);font-weight:700}
+.followup-etapa-titulo{display:grid;gap:3px;min-width:0}.followup-etapa-titulo b{font-size:12.5px}.followup-etapa-titulo small{font-size:10px;color:var(--muted)}
+.followup-contagens{margin-left:auto;display:grid;text-align:right;white-space:nowrap}.followup-contagens b{font-size:18px;color:var(--accent-dark)}.followup-contagens small,.followup-contagens span{font-size:10px;color:var(--muted)}
+.followup-acoes{display:grid;gap:8px;margin-top:12px}.followup-acoes>.btn{justify-self:start}
+.followup-preview{display:grid;gap:7px;font-size:11px;color:var(--muted)}.followup-preview b{color:var(--ink)}.followup-preview .btn{justify-self:start}
+.followup-foot{margin-top:13px;font-size:11px;color:var(--muted)}
 .funil-visual{display:grid;gap:8px;max-width:620px;margin:2px auto 0}
 .funil-passo{display:grid;gap:5px}
 .funil-passo-info{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 4px}
@@ -211,6 +226,8 @@ tbody tr.clicavel:hover td{background:#fff8f9}
 @keyframes barra-entra{from{transform:scaleY(.05);opacity:.35}to{transform:scaleY(1);opacity:1}}
 .grafico-nota{font-size:11px;color:var(--muted);margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
 @media(max-width:980px){.dashboard-graficos{grid-template-columns:1fr}.dashboard-oportunidades{grid-column:auto}}
+@media(max-width:980px){.dashboard-followup{grid-column:auto}.followup-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.followup-steps{grid-template-columns:1fr}}
 @media(max-width:760px){.dashboard-graficos{gap:14px}.grafico-rotulo{font-size:9px}.funil-visual{gap:7px}}
 
 </style>
@@ -382,7 +399,7 @@ function textoRelatorio(n) {
   let auth, db, FV, FP;
   const state = {
     user: null, aba: 'geral', erro: null,
-    stats: null, statsDemo: false, oportunidades: [], geralEm: 0,
+    stats: null, statsDemo: false, oportunidades: [], followupStats: null, geralEm: 0,
     clientes: [], cursor: null, temMais: false, filtroEtapa: '', busca: '', clientesEm: 0,
     relDia: null, relDoc: null,
     cfg: null, followupCfg: null, vivo: null, comandos: [], analises: [], agenteEm: 0,
@@ -449,10 +466,21 @@ function textoRelatorio(n) {
   async function carregarGeral(forcar) {
     if (!forcar && fresco(state.geralEm)) return;
     try {
-      const [atual, ops] = await Promise.all([db.collection('ic_stats').doc('atual').get(), db.collection('ic_contatos').where('atencao', '==', true).limit(20).get()]);
+      const [atual, ops, followup, cfgFollowup, vivo, cmds] = await Promise.all([
+        db.collection('ic_stats').doc('atual').get(), db.collection('ic_contatos').where('atencao', '==', true).limit(20).get(),
+        db.collection('ic_stats').doc('followup').get(), db.collection('ic_config').doc('followup').get(),
+        db.collection('ic_config').doc('vivo').get(), db.collection('ic_comandos').orderBy('criadoEm', 'desc').limit(3).get(),
+      ]);
       let stats = atual.exists ? atual.data() : null, demo = false;
       if (!stats) { const d = await db.collection('ic_stats').doc('demo').get(); if (d.exists) { stats = d.data(); demo = true; } }
-      state.stats = stats; state.statsDemo = demo; state.oportunidades = ops.docs.map((d) => d.data()); state.geralEm = Date.now();
+      state.stats = stats; state.statsDemo = demo; state.oportunidades = ops.docs.map((d) => d.data());
+      state.followupStats = followup.exists ? followup.data() : null;
+      const fc = cfgFollowup.exists ? cfgFollowup.data() : {};
+      state.followupCfg = { ...FOLLOWUP_PADRAO, ...fc, mensagens: { ...FOLLOWUP_PADRAO.mensagens, ...(fc.mensagens || {}) }, intervalosDias: { ...FOLLOWUP_PADRAO.intervalosDias, ...(fc.intervalosDias || {}) } };
+      state.vivo = vivo.exists ? vivo.data() : null;
+      state.comandos = cmds.docs.map((d) => ({ id: d.id, ...d.data() }));
+      state.geralEm = Date.now();
+      const ativo = comandoAtivo(); if (ativo) observarComando(ativo.id);
     } catch (e) { state.erro = erroTexto(e); }
   }
 
@@ -520,10 +548,12 @@ function textoRelatorio(n) {
       const c = { id: s.id, ...s.data() };
       const i = state.comandos.findIndex((x) => x.id === id); if (i >= 0) state.comandos[i] = c; else state.comandos.unshift(c);
       if (state.aba === 'agente') atualizarBarraAgente();
+      if (state.aba === 'geral') desenharConteudo();
       if (['concluido', 'erro', 'expirado'].includes(c.status)) {
         if (state.unsubComando) { state.unsubComando(); state.unsubComando = null; }
         state.agenteEm = 0; state.geralEm = 0; state.clientesEm = 0; // dados novos: na próxima visita relê
         if (c.status === 'concluido') carregarAgente(true).then(() => state.aba === 'agente' && desenharConteudo());
+        if (c.status === 'concluido') carregarGeral(true).then(() => state.aba === 'geral' && desenharConteudo());
       }
     }, () => {});
   }
@@ -580,7 +610,27 @@ function textoRelatorio(n) {
       <div class="grid dashboard-graficos">
         <div class="card"><div class="card-h"><h3>Funil de vendas</h3><span class="muted">acumulado pela etapa atual</span></div><div class="card-b"><div class="funil-visual">${funil}</div><div class="grafico-nota">Clientes em <b>Perdido</b> ficam fora do funil. Clientes em <b>Em análise</b> aparecem apenas na primeira etapa.</div></div></div>
         <div class="card"><div class="card-h"><h3>Contatos por etapa</h3><span class="muted">estado atual do CRM</span></div><div class="card-b grafico-barras"><svg class="stage-chart" viewBox="0 0 770 246" role="img" aria-label="Gráfico de barras com contatos por etapa">${linhasGrade}${barras}</svg><div class="grafico-nota">${total} contatos distribuídos entre as etapas comerciais.</div></div></div>
+        <div class="card dashboard-followup dashboard-oportunidades"><div class="card-h"><h3>Funil de follow-up</h3><span class="muted">etapas manuais · sem envios automáticos</span></div><div class="card-b">${cardFollowupOverview()}</div></div>
         <div class="card dashboard-oportunidades"><div class="card-h"><h3>Oportunidades para acompanhar</h3><span class="muted">ações pendentes</span></div><div class="card-b">${ops}</div></div></div>`;
+  }
+
+  function cardFollowupOverview() {
+    const stats = state.followupStats?.etapas || {}, f = state.followupCfg || FOLLOWUP_PADRAO;
+    const bloqueado = !agenteOnline() || !!comandoAtivo();
+    const etapas = FOLLOWUP_ETAPAS.map(([id, nome], i) => {
+      const d = stats[id] || { elegiveis: 0, aguardando: 0 };
+      const preview = state.comandos.find((c) => c.tipo === 'prever-followup' && c.status === 'concluido' && c.resultado?.etapa === id)?.resultado;
+      const dias = i === 0 ? Number(f.diasEntrada ?? 1) : Number(f.intervalosDias?.[id] ?? 1);
+      const prazo = i === 0 ? `Entrada após ${dias} dia(s) sem interação` : `${dias} dia(s) depois da etapa anterior`;
+      const nomesPreview = (preview?.contatos || []).slice(0, 5).map((c) => esc(c.nome || c.telefone)).join(', ');
+      const confirmar = preview ? `<div class="followup-preview"><b>Prévia: ${Number(preview.elegiveis || 0)} prontos</b>${nomesPreview ? `<span>Primeiros do lote: ${nomesPreview}${preview.contatos?.length > 5 ? '…' : ''}</span>` : ''}${Number(preview.aguardando || 0) ? `<span>${Number(preview.aguardando)} aguardando prazo ou telefone</span>` : ''}${preview.elegiveis ? `<button class="btn principal pequeno" data-acao="confirmar-followup" data-etapa-followup="${esc(id)}"${bloqueado ? ' disabled' : ''}>Revisar e disparar lote</button>` : ''}</div>` : '';
+      return `<div class="followup-etapa"><div class="followup-etapa-top"><span class="followup-numero">${i + 1}</span><div class="followup-etapa-titulo"><b>${esc(nome)}</b><small>${prazo}</small></div><div class="followup-contagens"><b>${Number(d.elegiveis || 0)}</b><small>prontos</small><span>${Number(d.aguardando || 0)} aguardando</span></div></div><div class="followup-acoes"><button class="btn pequeno" data-acao="prever-followup-etapa" data-etapa-followup="${esc(id)}"${bloqueado ? ' disabled' : ''}>Pré-visualizar etapa</button>${confirmar}</div></div>`;
+    }).join('');
+    const online = agenteOnline();
+    const status = online ? `<span class="followup-status on"><i></i>Agente ativo${state.vivo?.whatsappOnline ? ' · WhatsApp lendo ao vivo' : ' · aguardando WhatsApp'}</span>` : '<span class="followup-status off"><i></i>Abra o agente no PC para pré-visualizar ou disparar</span>';
+    const atualizado = state.followupStats?.atualizadoEm ? `Resumo atualizado ${quando(state.followupStats.atualizadoEm)}` : 'Resumo será publicado quando o agente iniciar';
+    const atualizar = state.vivo?.whatsappOnline ? '' : `<button class="btn pequeno" data-acao="atualizar">Atualizar</button>`;
+    return `<div class="followup-overview-head"><p class="muted">A prévia atualiza os contatos prontos. O disparo só ocorre depois de você revisar e confirmar.</p><div class="form-linha">${status}${atualizar}</div></div><div class="followup-steps">${etapas}</div><div class="followup-foot">${esc(atualizado)} · Até 20 contatos por lote, com intervalo entre envios.</div>`;
   }
 
   function telaClientes() {
@@ -797,7 +847,8 @@ function textoRelatorio(n) {
     const r = c?.resultado; if (!r?.elegiveis) return toast('Não há contatos prontos para esta etapa.');
     const quantidade = Math.min(Number(r.elegiveis), Number(r.limitePorLote || 20));
     const nome = FOLLOWUP_ETAPAS.find((x) => x[0] === etapa)?.[1] || etapa;
-    if (!confirm(`Enviar a mensagem da etapa “${nome}” para até ${quantidade} contato(s)?\n\nSerão usados apenas contatos incluídos no funil e encontrados nas conversas individuais do WhatsApp. O envio não pode ser desfeito.`)) return;
+    const lista = (r.contatos || []).slice(0, quantidade).map((x) => x.nome || x.telefone).join('\n• ');
+    if (!confirm(`Enviar a mensagem da etapa “${nome}” para até ${quantidade} contato(s)?\n\n${lista ? 'Primeiros contatos do lote:\n• ' + lista + (r.contatos?.length > quantidade ? '\n• …' : '') + '\n\n' : ''}Serão usados apenas contatos incluídos no funil e encontrados nas conversas individuais do WhatsApp. O envio não pode ser desfeito.`)) return;
     const f = state.followupCfg || FOLLOWUP_PADRAO;
     await enviarComando('disparar-followup', { etapa, mensagem: f.mensagens[etapa], diasEntrada: f.diasEntrada, intervalosDias: f.intervalosDias, maximoAutorizado: quantidade, confirmadoNoPainel: true });
   }
@@ -806,6 +857,11 @@ function textoRelatorio(n) {
     await salvarConfigFollowup();
     const f = state.followupCfg || FOLLOWUP_PADRAO;
     return enviarComando('prever-followup', { etapa: document.getElementById('followup-lote-etapa').value, diasEntrada: f.diasEntrada });
+  }
+
+  async function preverEtapaFollowupId(etapa) {
+    const f = state.followupCfg || FOLLOWUP_PADRAO;
+    return enviarComando('prever-followup', { etapa, diasEntrada: f.diasEntrada });
   }
 
   async function baixarExportacao(id) {
@@ -938,6 +994,7 @@ function textoRelatorio(n) {
         if (a === 'salvar-followup-contato') return salvarEtapaFollowup(state.abrir);
         if (a === 'salvar-followup-config') return salvarConfigFollowup();
         if (a === 'prever-followup') return preverEtapaFollowup();
+        if (a === 'prever-followup-etapa') return preverEtapaFollowupId(alvo.dataset.etapaFollowup);
         if (a === 'confirmar-followup') return confirmarDisparoFollowup(alvo.dataset.etapaFollowup);
         if (a === 'devolver') return devolver(state.abrir);
         if (a === 'copiar') { const t = document.getElementById('rel-texto'); if (t && navigator.clipboard) await navigator.clipboard.writeText(t.textContent); return toast('Relatório copiado'); }
