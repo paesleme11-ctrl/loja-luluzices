@@ -361,15 +361,17 @@ function textoRelatorio(n) {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const FMT = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const quando = (iso) => (iso ? FMT.format(new Date(iso)) : '—');
-  const fmtTel = (t) => { const m = /^55(\d{2})(\d{5})(\d{4})$/.exec(t || ''); return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : (/^(imp|bsuid)-/.test(t || '') ? 'sem telefone' : esc(t)); };
-  const numeroWhatsApp = (t) => { const n = String(t ?? '').replace(/\D/g, ''); const ddd = Number(n.slice(2, 4)); return /^55\d{10,11}$/.test(n) && ddd >= 11 && ddd <= 99 ? n : null; };
+  const numeroWhatsApp = (t) => { let n = String(t ?? '').replace(/\D/g, ''); if (/^\d{10,11}$/.test(n)) n = '55' + n; const ddd = Number(n.slice(2, 4)); return /^55\d{10,11}$/.test(n) && ddd >= 11 && ddd <= 99 ? n : null; };
+  const fmtTel = (t) => { const n = numeroWhatsApp(t); const m = n && /^55(\d{2})(\d{5})(\d{4})$/.exec(n); return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : (/^(imp|bsuid)-/.test(t || '') ? 'sem telefone' : esc(t)); };
+  const telefoneContato = (c) => numeroWhatsApp(c?.telefone) || numeroWhatsApp(c?.nome) || c?.telefone || null;
+  const telefoneExibicao = (c) => numeroWhatsApp(c?.telefone) || numeroWhatsApp(c?.nome) || c?.telefone || '';
   const ehNumeroTelefone = (t) => /^\+?[\d\s().-]{10,}$/.test(String(t ?? '').trim()) && !!numeroWhatsApp(t);
   const nomeContato = (c) => {
     const bruto = String(c?.nome ?? '').trim();
     if (ehNumeroTelefone(bruto)) return bruto;
     const limpo = bruto.replace(/(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}/g, '').replace(/\s+/g, ' ').trim();
     if (limpo && !/^(?:\+?\d[\d\s().-]{7,}|(?:imp|bsuid)-[\w-]+)$/i.test(limpo)) return limpo;
-    const telefone = String(c?.telefone || '').trim();
+    const telefone = String(telefoneExibicao(c) || '').trim();
     return telefone && !/^(?:imp|bsuid)-/i.test(telefone) ? telefone : 'Cliente';
   };
   const nomeCurto = (c) => { const nome = nomeContato(c); return nome === 'Cliente' || ehNumeroTelefone(nome) ? '' : nome.split(/\s+/)[0]; };
@@ -390,7 +392,7 @@ function textoRelatorio(n) {
     };
     return textos[c?.etapa] || `${saudacao} Posso te ajudar com alguma informação${produto}?`;
   }
-  const botaoWhatsApp = (c, pequeno = true) => { const n = numeroWhatsApp(c?.telefone) || numeroWhatsApp(c?.nome); return n ? `<a class="btn whatsapp${pequeno ? ' pequeno' : ''}" href="https://wa.me/${n}?text=${encodeURIComponent(mensagemWhatsApp(c))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir conversa no WhatsApp com mensagem sugerida">💬 Abrir conversa</a>` : ''; };
+  const botaoWhatsApp = (c, pequeno = true) => { const n = numeroWhatsApp(telefoneContato(c)); return n ? `<a class="btn whatsapp${pequeno ? ' pequeno' : ''}" href="https://wa.me/${n}?text=${encodeURIComponent(mensagemWhatsApp(c))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir conversa no WhatsApp com mensagem sugerida">💬 Abrir conversa</a>` : ''; };
   const moeda = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
   const etapaHtml = (e) => `<span class="etapa e-${esc(e)}">${esc(NOME[e] || e || 'Sem etapa')}</span>`;
   const buscaNorm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
@@ -598,7 +600,7 @@ function textoRelatorio(n) {
     }).join('');
     const pct = (v) => (v == null ? '—' : v + '%');
     const cv = s.conversao || {};
-    const ops = state.oportunidades.map((c) => `<div class="linha"><div><b>${esc(nomeContato(c))}</b><div class="muted">${esc(c.atencaoMotivo || '')}${c.ia && c.ia.proxima_acao ? ' · ' + esc(c.ia.proxima_acao) : ''}</div></div><span class="form-linha">${botaoWhatsApp(c)}<button class="btn pequeno" data-abrir="${esc(c.telefone)}">Abrir CRM</button></span></div>`).join('') || '<div class="vazio">Nenhuma oportunidade pendente.</div>';
+    const ops = state.oportunidades.map((c) => `<div class="linha"><div><b>${esc(nomeContato(c))}</b><div class="muted">${esc(c.atencaoMotivo || '')}${c.ia && c.ia.proxima_acao ? ' · ' + esc(c.ia.proxima_acao) : ''}</div></div><span class="form-linha">${botaoWhatsApp(c)}<button class="btn pequeno" data-abrir="${esc(c.telefone || numeroWhatsApp(c.nome) || '')}">Abrir CRM</button></span></div>`).join('') || '<div class="vazio">Nenhuma oportunidade pendente.</div>';
     const quandoSync = s.atualizadoEm ? quando(s.atualizadoEm) : '—';
     return cabecalho('Visão geral', `Números de ${esc(dataBR(s.dia))} · atualizados em ${quandoSync} (última sincronização)`, '<button class="btn pequeno" data-acao="atualizar">↻ Atualizar</button>') +
       erroBanner() + (state.statsDemo ? '<div class="aviso">Você está vendo dados de <b>demonstração</b>. Remova-os na aba Agente quando quiser.</div>' : '') +
@@ -637,7 +639,8 @@ function textoRelatorio(n) {
     const opcoes = Object.keys(NOME).map((e) => `<option value="${e}"${state.filtroEtapa === e ? ' selected' : ''}>${esc(NOME[e])}</option>`).join('');
     const linhas = state.clientes.map((c) => {
       const flags = ((c.ia && c.ia.flags) || []).map((f) => `<span class="tag alerta">${esc(FLAGS[f] || f)}</span>`).join('');
-      return `<tr class="clicavel" data-abrir="${esc(c.telefone)}"><td><b>${esc(nomeContato(c))}</b>${c.demo ? ' <span class="tag">demo</span>' : ''}<div class="muted">${fmtTel(c.telefone)}</div>${botaoWhatsApp(c)}</td><td>${etapaHtml(c.etapa)}${c.etapaManual ? '<div class="muted">definida pela equipe</div>' : ''}</td><td>${esc((c.ia && c.ia.produto_interesse) || '—')}</td><td>${moeda(c.ia && c.ia.valor_apresentado)}</td><td>${esc((c.ia && c.ia.proxima_acao) || '—')}${flags ? '<div>' + flags + '</div>' : ''}</td><td>${quando(c.ultimaInteracaoEm)}</td></tr>`;
+      const tel = telefoneExibicao(c);
+      return `<tr class="clicavel" data-abrir="${esc(c.telefone || tel)}"><td><b>${esc(nomeContato(c))}</b>${c.demo ? ' <span class="tag">demo</span>' : ''}<div class="muted">${fmtTel(tel)}</div>${botaoWhatsApp(c)}</td><td>${etapaHtml(c.etapa)}${c.etapaManual ? '<div class="muted">definida pela equipe</div>' : ''}</td><td>${esc((c.ia && c.ia.produto_interesse) || '—')}</td><td>${moeda(c.ia && c.ia.valor_apresentado)}</td><td>${esc((c.ia && c.ia.proxima_acao) || '—')}${flags ? '<div>' + flags + '</div>' : ''}</td><td>${quando(c.ultimaInteracaoEm)}</td></tr>`;
     }).join('');
     return cabecalho('Clientes', state.busca ? `Resultado da busca por “${esc(state.busca)}”` : 'Ordenados pela última interação', '<button class="btn pequeno" data-acao="atualizar">↻ Atualizar</button>') + erroBanner() +
       `<div class="card"><div class="card-b">
@@ -720,7 +723,7 @@ function textoRelatorio(n) {
 
   // ---------- gaveta do cliente ----------
   async function abrirCliente(tel) {
-    let c = state.clientes.find((x) => x.telefone === tel) || state.oportunidades.find((x) => x.telefone === tel);
+    let c = state.clientes.find((x) => x.telefone === tel || telefoneExibicao(x) === tel) || state.oportunidades.find((x) => x.telefone === tel || telefoneExibicao(x) === tel);
     if (!c) { try { const s = await db.collection('ic_contatos').doc(tel).get(); if (s.exists) c = s.data(); } catch (e) { toast(erroTexto(e), 'erro'); return; } }
     if (!c) { toast('Cliente não encontrado.', 'erro'); return; }
     state.abrir = tel; state.historicoAbrir = []; state.msgsAbrir = null; desenharGaveta(c);
@@ -736,7 +739,7 @@ function textoRelatorio(n) {
       state.msgsAbrir = s.docs.map((d) => d.data()).reverse(); desenharGaveta(contatoAberto());
     } catch (e) { toast(erroTexto(e), 'erro'); }
   }
-  const contatoAberto = () => state.clientes.find((x) => x.telefone === state.abrir) || state.oportunidades.find((x) => x.telefone === state.abrir);
+  const contatoAberto = () => state.clientes.find((x) => x.telefone === state.abrir || telefoneExibicao(x) === state.abrir) || state.oportunidades.find((x) => x.telefone === state.abrir || telefoneExibicao(x) === state.abrir);
   function desenharGaveta(c) {
     const area = document.getElementById('gaveta-area'); if (!area) return;
     if (!c) { area.innerHTML = ''; return; }
@@ -749,7 +752,7 @@ function textoRelatorio(n) {
     const msgs = state.msgsAbrir === null ? '<button class="btn pequeno" data-acao="conversa">Mostrar a conversa original (até 60 mensagens)</button>'
       : (state.msgsAbrir.map((m) => `<div class="msg ${m.from === 'cliente' ? 'cliente' : 'empresa'}"><small>${m.from === 'cliente' ? 'Cliente' : 'Equipe'} · ${quando(m.ts)}${ev.has(m.id) ? ' · ★ prova usada pela IA' : ''}</small>${m.text ? esc(m.text) : '<i>[' + esc(m.type || 'mídia') + ']</i>'}</div>`).join('') || '<div class="muted">Sem mensagens.</div>');
     area.innerHTML = `<div class="sombra" id="sombra"><aside class="gaveta">
-      <div class="linha" style="border:0;padding:0"><div><h3>${esc(nomeContato(c))}</h3><div class="muted">${fmtTel(c.telefone)}</div></div><span class="form-linha">${botaoWhatsApp(c)}<button class="btn pequeno" data-acao="fechar">Fechar</button></span></div>
+      <div class="linha" style="border:0;padding:0"><div><h3>${esc(nomeContato(c))}</h3><div class="muted">${fmtTel(telefoneExibicao(c))}</div></div><span class="form-linha">${botaoWhatsApp(c)}<button class="btn pequeno" data-acao="fechar">Fechar</button></span></div>
       <div class="sec">${etapaHtml(c.etapa)} ${c.etapaManual ? '<span class="muted">definida pela equipe</span>' : ''} ${ia.confianca != null ? `<span class="muted">· confiança ${Math.round(ia.confianca * 100)}%</span>` : ''}${sugestao}
         <div>${(ia.flags || []).map((f) => `<span class="tag alerta">${esc(FLAGS[f] || f)}</span>`).join('')}</div></div>
       <div class="sec"><h4>Resumo da IA</h4><div>${esc(ia.resumo || 'Ainda sem análise.')}</div></div>
