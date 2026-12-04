@@ -660,14 +660,14 @@ function textoRelatorio(n) {
 
   function cardFollowupOverview() {
     const stats = state.followupStats?.etapas || {}, f = state.followupCfg || FOLLOWUP_PADRAO;
-    const bloqueado = !agenteOnline() || !!comandoAtivo();
+      const bloqueado = !agenteOnline() || !!comandoAtivo();
     const etapas = FOLLOWUP_ETAPAS.map(([id, nome], i) => {
       const d = stats[id] || { elegiveis: 0, aguardando: 0 };
       const preview = state.comandos.find((c) => c.tipo === 'prever-followup' && c.status === 'concluido' && c.resultado?.etapa === id)?.resultado;
       const dias = i === 0 ? Number(f.diasEntrada ?? 1) : Number(f.intervalosDias?.[id] ?? 1);
       const prazo = i === 0 ? `Entrada após ${dias} dia(s) sem interação` : `${dias} dia(s) depois da etapa anterior`;
       const nomesPreview = (preview?.contatos || []).slice(0, 5).map((c) => esc(c.nome || c.telefone)).join(', ');
-      const confirmar = preview ? `<div class="followup-preview"><b>Prévia: ${Number(preview.elegiveis || 0)} prontos</b>${nomesPreview ? `<span>Primeiros do lote: ${nomesPreview}${preview.contatos?.length > 5 ? '…' : ''}</span>` : ''}${Number(preview.aguardando || 0) ? `<span>${Number(preview.aguardando)} aguardando prazo ou telefone</span>` : ''}${preview.contatos?.length ? `<button class="btn principal pequeno" data-acao="confirmar-followup" data-etapa-followup="${esc(id)}"${bloqueado ? ' disabled' : ''}>Revisar ${preview.contatos.length} contato(s)</button>` : ''}</div>` : '';
+      const confirmar = preview ? `<div class="followup-preview"><b>Prévia: ${Number(preview.elegiveis || 0)} prontos</b>${nomesPreview ? `<span>Primeiros contatos: ${nomesPreview}${Number(preview.elegiveis || 0) > 5 ? '…' : ''}</span>` : ''}${Number(preview.aguardando || 0) ? `<span>${Number(preview.aguardando)} aguardando prazo ou telefone</span>` : ''}${preview.contatos?.length ? `<button class="btn principal pequeno" data-acao="confirmar-followup" data-etapa-followup="${esc(id)}"${bloqueado ? ' disabled' : ''}>Revisar ${preview.contatos.length} contato(s)</button>` : ''}</div>` : '';
       return `<div class="followup-etapa"><div class="followup-etapa-top"><span class="followup-numero">${i + 1}</span><div class="followup-etapa-titulo"><b>${esc(nome)}</b><small>${prazo}</small></div><div class="followup-contagens"><b>${Number(d.elegiveis || 0)}</b><small>prontos</small><span>${Number(d.aguardando || 0)} aguardando</span></div></div><div class="followup-acoes"><button class="btn pequeno" data-acao="prever-followup-etapa" data-etapa-followup="${esc(id)}"${bloqueado ? ' disabled' : ''}>Pré-visualizar etapa</button>${confirmar}</div></div>`;
     }).join('');
     const online = agenteOnline();
@@ -714,7 +714,7 @@ function textoRelatorio(n) {
       const rotuloPedido = { ver: 'Só ver', exportar: 'Exportação JSON', 'importar-analises': 'Importação de análise', sincronizar: 'Sincronização', 'prever-followup': 'Prévia do follow-up', 'disparar-followup': 'Envio do follow-up' }[c.tipo] || 'Sincronização';
       const etapaFollowup = (id) => FOLLOWUP_ETAPAS.find((x) => x[0] === id)?.[1] || id || 'etapa';
       const resumoFollowup = c.tipo === 'prever-followup'
-        ? `<div>Etapa <b>${esc(etapaFollowup(r?.etapa))}</b>: <b>${Number(r?.elegiveis || 0)}</b> contato(s) elegível(is) · limite de ${Number(r?.limitePorLote || 20)} por lote.${r?.aguardando ? ` ${Number(r.aguardando)} ainda não cumpriram o prazo configurado ou não têm telefone.` : ''}</div>${r?.elegiveis ? `<button class="btn principal pequeno" data-acao="confirmar-followup" data-etapa-followup="${esc(r.etapa)}">Revisar e disparar lote</button>` : ''}`
+        ? `<div>Etapa <b>${esc(etapaFollowup(r?.etapa))}</b>: <b>${Number(r?.elegiveis || 0)}</b> contato(s) elegível(is) para revisão${r?.aguardando ? ` · ${Number(r.aguardando)} aguardando prazo ou telefone` : ''}.</div>${r?.elegiveis ? `<button class="btn principal pequeno" data-acao="confirmar-followup" data-etapa-followup="${esc(r.etapa)}">Revisar contatos</button>` : ''}`
         : `<div>Etapa <b>${esc(etapaFollowup(r?.etapa))}</b>: ${Number(r?.enviados || 0)} de ${Number(r?.selecionados || 0)} selecionado(s) enviado(s), ${Number(r?.ignorados || 0)} ignorado(s), ${Number(r?.falhas || 0)} falha(s).</div>${(r?.avisos || []).map((a) => `<div class="tag alerta">⚠ ${esc(a)}</div>`).join('')}`;
       const res = c.status === 'concluido' && r ? `<div style="margin-top:8px">${c.tipo === 'prever-followup' || c.tipo === 'disparar-followup' ? resumoFollowup : c.tipo === 'exportar' ? `✓ ${esc(r.conversasExportadas || 0)} conversa(s) exportada(s) · lote ${esc(r.loteId || '')}` : c.tipo === 'importar-analises' ? `✓ ${esc(r.sucessos || 0)} importada(s) · ${esc(r.falhas || 0)} falha(s) · ${esc(r.pendentes || 0)} pendente(s)` : `✓ ${esc(r.conversasLidas || 0)} conversas lidas · ${esc(r.mensagensNovas || 0)} mensagens novas · ${esc(r.analisadas || 0)} analisadas${r.modo === 'ver' ? ' <span class="muted">(só leitura: nada foi gravado)</span>' : ''}`}</div>${c.tipo === 'exportar' && r.exportacaoChunks ? `<button class="btn pequeno" data-acao="baixar-exportacao" data-comando="${esc(c.id)}">Baixar arquivo JSON</button>` : ''}${(r.avisos || []).map((a) => `<div class="tag alerta">⚠ ${esc(a)}</div>`).join('')}` : '';
       const err = c.status === 'erro' ? `<div class="tag alerta" style="margin-top:8px">⚠ ${esc(c.erro || 'erro')}</div>` : '';
@@ -919,9 +919,7 @@ function textoRelatorio(n) {
   function atualizarSelecaoRevisao() {
     const rev = state.revisaoFollowup; if (!rev) return;
     const count = document.getElementById('followup-review-count');
-    const button = document.querySelector('[data-acao="enviar-revisao-followup"]');
     if (count) count.innerHTML = `<b>${rev.selecionados.length}</b> de ${rev.resultado.contatos.length} selecionados`;
-    if (button) button.textContent = `Enviar para ${rev.selecionados.length} contato(s)`;
   }
 
   async function salvarAjusteFollowupRevisao(telefone) {
@@ -951,17 +949,27 @@ function textoRelatorio(n) {
     toast(elegivelEm ? `Contato realocado e agendado para ${dataBR(dia)}; removido deste lote.` : 'Contato realocado e removido deste lote.');
   }
 
-  async function enviarRevisaoFollowup() {
-    const rev = state.revisaoFollowup;
-    if (!rev?.selecionados.length) return toast('Selecione pelo menos um contato.', 'erro');
-    const preview = rev.resultado;
-    const contatos = preview.contatos.filter((c) => rev.selecionados.includes(c.telefone));
-    const nome = FOLLOWUP_ETAPAS.find((x) => x[0] === rev.etapa)?.[1] || rev.etapa;
-    const lista = contatos.map((c) => `${c.nome || 'Cliente'} (${fmtTel(c.telefone)})`).join('\n• ');
-    if (!confirm(`Confirmar envio da etapa “${nome}” para ${contatos.length} contato(s)?\n\n• ${lista}\n\nAs mensagens exibidas na revisão serão enviadas somente a esses contatos. O envio não pode ser desfeito.`)) return;
+  async function fecharRevisaoFollowup() {
+    const rev = state.revisaoFollowup; if (!rev) return;
     const f = state.followupCfg || FOLLOWUP_PADRAO;
+    const agoraMs = Date.now(), agora = new Date(agoraMs).toISOString();
+    const selecionados = rev.resultado.contatos.filter((c) => rev.selecionados.includes(c.telefone) && numeroWhatsApp(c.telefone));
+    const proxima = FOLLOWUP_ETAPAS[FOLLOWUP_ETAPAS.findIndex(([id]) => id === rev.etapa) + 1]?.[0] || 'ENCERRADO';
+    const esperaDias = Number(f.intervalosDias?.[proxima] ?? 1);
+    if (!Number.isInteger(esperaDias) || esperaDias < 0 || esperaDias > 365) return toast('O intervalo configurado para a próxima etapa é inválido.', 'erro');
+    const elegivelEm = proxima !== 'ENCERRADO' ? new Date(agoraMs + esperaDias * 86400000).toISOString() : null;
+    if (selecionados.length) {
+      const batch = db.batch();
+      for (const c of selecionados) {
+        const ref = db.collection('ic_contatos').doc(c.chaveContato || c.telefone);
+        const dados = { followUpEtapa: proxima, followUpAtivo: proxima !== 'ENCERRADO', followUpIgnorado: false, followUpElegivelEm: elegivelEm, followUpEnvioPendente: null, followUpRevisar: false, followUpErro: null, followUpUltimaRevisaoEm: agora, followUpUltimaEtapaRevisada: rev.etapa, atualizadoManualEm: agora, atualizadoEm: agora };
+        batch.set(ref, dados, { merge: true });
+        Object.assign(c, dados);
+      }
+      await batch.commit();
+    }
     state.revisaoFollowup = null; desenharRevisaoFollowup();
-    await enviarComando('disparar-followup', { etapa: rev.etapa, mensagem: f.mensagens[rev.etapa], mensagensPersonalizadas: Object.fromEntries(contatos.map((c) => [c.telefone, c.mensagem])), diasEntrada: f.diasEntrada, intervalosDias: f.intervalosDias, maximoAutorizado: contatos.length, selecionados: contatos.map((c) => c.telefone), confirmadoNoPainel: true });
+    toast(selecionados.length ? `${selecionados.length} contato(s) avançaram para ${proxima === 'ENCERRADO' ? 'fluxo encerrado' : (FOLLOWUP_ETAPAS.find(([id]) => id === proxima)?.[1] || proxima)}. As mensagens foram apenas abertas no WhatsApp; confira e envie manualmente.` : 'Revisão fechada; nenhum contato marcado para avançar.');
   }
 
   async function preverEtapaFollowup() {
@@ -1116,7 +1124,7 @@ function textoRelatorio(n) {
         if (a === 'prever-followup-etapa') return preverEtapaFollowupId(alvo.dataset.etapaFollowup);
         if (a === 'confirmar-followup') return confirmarDisparoFollowup(alvo.dataset.etapaFollowup);
         if (a === 'salvar-followup-revisao') return salvarAjusteFollowupRevisao(alvo.dataset.telefoneFollowup);
-        if (a === 'fechar-revisao-followup') { state.revisaoFollowup = null; return desenharRevisaoFollowup(); }
+        if (a === 'fechar-revisao-followup') return fecharRevisaoFollowup();
         if (a === 'selecionar-followup-todos' || a === 'selecionar-followup-nenhum') {
           const rev = state.revisaoFollowup; if (!rev) return;
           rev.selecionados = a === 'selecionar-followup-todos' ? rev.resultado.contatos.map((x) => x.telefone).filter((tel) => numeroWhatsApp(tel)) : [];
