@@ -936,7 +936,7 @@ function textoRelatorio(n) {
     const ativa = FOLLOWUP_ETAPAS.some(([id]) => id === etapa);
     const elegivelEm = ativa && dia ? new Date(`${dia}T00:00:00-03:00`).toISOString() : null;
     const dados = {
-      followUpEtapa: etapa, followUpAtivo: ativa, followUpIgnorado: !ativa,
+      followUpEtapa: ativa ? etapa : (etapa || 'ENCERRADO'), followUpAtivo: ativa, followUpIgnorado: !ativa, followUpConfiguradoManual: true,
       followUpElegivelEm: elegivelEm, followUpEnvioPendente: null, followUpRevisar: false,
       followUpErro: null, atualizadoManualEm: agora, atualizadoEm: agora,
     };
@@ -962,7 +962,7 @@ function textoRelatorio(n) {
       const batch = db.batch();
       for (const c of selecionados) {
         const ref = db.collection('ic_contatos').doc(c.chaveContato || c.telefone);
-        const dados = { followUpEtapa: proxima, followUpAtivo: proxima !== 'ENCERRADO', followUpIgnorado: false, followUpElegivelEm: elegivelEm, followUpEnvioPendente: null, followUpRevisar: false, followUpErro: null, followUpUltimaRevisaoEm: agora, followUpUltimaEtapaRevisada: rev.etapa, atualizadoManualEm: agora, atualizadoEm: agora };
+        const dados = { followUpEtapa: proxima, followUpAtivo: proxima !== 'ENCERRADO', followUpIgnorado: proxima === 'ENCERRADO', followUpConfiguradoManual: true, followUpElegivelEm: elegivelEm, followUpEnvioPendente: null, followUpRevisar: false, followUpErro: null, followUpUltimaRevisaoEm: agora, followUpUltimaEtapaRevisada: rev.etapa, atualizadoManualEm: agora, atualizadoEm: agora };
         batch.set(ref, dados, { merge: true });
         Object.assign(c, dados);
       }
