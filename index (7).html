@@ -212,6 +212,8 @@ tbody tr.clicavel:hover td{background:#fff8f9}
 .followup-review-message{padding:10px 12px;border:1px solid #f0e5e7;border-radius:11px;background:#fffafb;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .followup-review-message b{display:block;margin-bottom:5px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.35px}
 .followup-review-summary{display:grid;gap:4px;padding:1px 0;font-size:12px;line-height:1.45}.followup-review-summary>b{font-size:11px}.followup-review-summary>span{color:var(--ink-2)}.followup-review-summary small{color:var(--muted)}
+.followup-review-contact-controls{display:grid;grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) auto;align-items:end;gap:9px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fcfafb}
+.followup-review-contact-controls label{display:grid;gap:5px;font-size:10px;color:var(--muted)}.followup-review-contact-controls .input{width:100%;min-width:0;min-height:36px;padding:6px 8px;font-size:12px}.followup-review-contact-controls small{grid-column:1/-1;color:var(--muted);font-size:10px}
 .followup-review-index{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f5edef;color:var(--muted);font-size:11px}
 .followup-review-extra{padding:0 24px;font-size:12px;color:var(--muted)}
 .followup-review-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:15px 24px;border-top:1px solid var(--line);background:#fff}
@@ -243,7 +245,7 @@ tbody tr.clicavel:hover td{background:#fff8f9}
 @media(max-width:980px){.dashboard-graficos{grid-template-columns:1fr}.dashboard-oportunidades{grid-column:auto}}
 @media(max-width:980px){.dashboard-followup{grid-column:auto}.followup-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.followup-steps{grid-template-columns:1fr}}
-@media(max-width:600px){.followup-review-backdrop{padding:0;align-items:end}.followup-review-modal{max-height:94vh;border-radius:18px 18px 0 0}.followup-review-header{padding:18px 16px 12px}.followup-review-toolbar{padding:10px 16px;align-items:flex-start;flex-direction:column}.followup-review-list{padding:6px 12px}.followup-review-footer{padding:12px 16px;align-items:stretch;flex-direction:column}.followup-review-footer>.form-linha{justify-content:flex-end}.followup-review-extra{padding:0 16px}}
+@media(max-width:600px){.followup-review-backdrop{padding:0;align-items:end}.followup-review-modal{max-height:94vh;border-radius:18px 18px 0 0}.followup-review-header{padding:18px 16px 12px}.followup-review-toolbar{padding:10px 16px;align-items:flex-start;flex-direction:column}.followup-review-list{padding:6px 12px}.followup-review-footer{padding:12px 16px;align-items:stretch;flex-direction:column}.followup-review-footer>.form-linha{justify-content:flex-end}.followup-review-extra{padding:0 16px}.followup-review-contact-controls{grid-template-columns:1fr}.followup-review-contact-controls small{grid-column:auto}.followup-review-contact-controls>.btn{justify-self:start}}
 @media(max-width:760px){.dashboard-graficos{gap:14px}.grafico-rotulo{font-size:9px}.funil-visual{gap:7px}}
 
 </style>
@@ -413,6 +415,13 @@ function textoRelatorio(n) {
   const etapaHtml = (e) => `<span class="etapa e-${esc(e)}">${esc(NOME[e] || e || 'Sem etapa')}</span>`;
   const buscaNorm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
   const dataBR = (dia) => String(dia || '').split('-').reverse().join('/');
+  const dataInputBR = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso); if (Number.isNaN(d.getTime())) return '';
+    const partes = new Intl.DateTimeFormat('en', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
+    const p = Object.fromEntries(partes.map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}`;
+  };
 
   let auth, db, FV, FP;
   const state = {
@@ -516,7 +525,7 @@ function textoRelatorio(n) {
     }
     const res = await Promise.all(consultas);
     const vistos = new Map(); res.forEach((s) => s.docs.forEach((d) => vistos.set(d.id, d.data())));
-    return [...vistos.values()];
+    return [...vistos.entries()].map(([id, contato]) => ({ ...contato, chaveContato: id }));
   }
 
   async function carregarClientes(reset, forcar) {
@@ -529,7 +538,7 @@ function textoRelatorio(n) {
       else q = q.orderBy('ultimaInteracaoEm', 'desc');
       if (state.cursor) q = q.startAfter(state.cursor);
       const snap = await q.limit(tam).get();
-      const novos = snap.docs.map((d) => d.data());
+      const novos = snap.docs.map((d) => ({ ...d.data(), chaveContato: d.id }));
       state.clientes = state.clientes.concat(novos).sort((a, b) => String(b.ultimaInteracaoEm || '').localeCompare(String(a.ultimaInteracaoEm || '')));
       state.cursor = snap.docs.length ? snap.docs[snap.docs.length - 1] : state.cursor;
       state.temMais = snap.docs.length === tam; state.clientesEm = Date.now();
@@ -898,7 +907,8 @@ function textoRelatorio(n) {
       const wa = numeroWhatsApp(tel);
       const resumo = c.resumoAtendimento || 'Sem resumo de IA disponível para este atendimento.';
       const detalhes = [c.produto ? `Interesse: ${c.produto}` : '', c.tema ? `Tema: ${c.tema}` : '', c.valor != null ? `Valor: ${moeda(c.valor)}` : '', c.etapaComercial ? `Etapa: ${NOME[c.etapaComercial] || c.etapaComercial}` : '', c.proximaAcao ? `Próxima ação: ${c.proximaAcao}` : ''].filter(Boolean).join(' · ');
-      return `<div class="followup-review-item"><input type="checkbox" data-followup-contact="${esc(tel)}" aria-label="Selecionar ${esc(c.nome || tel)} para o envio"${selecionado ? ' checked' : ''}><div class="followup-review-body"><div class="followup-review-contact"><b>${esc(c.nome || 'Cliente')}</b><span>${fmtTel(tel)}</span>${wa ? `<a class="btn whatsapp pequeno" href="https://wa.me/${wa}" target="_blank" rel="noopener noreferrer">Abrir conversa</a>` : ''}</div><div class="followup-review-summary"><b>Resumo do atendimento</b><span>${esc(resumo)}</span>${detalhes ? `<small>${esc(detalhes)}</small>` : ''}</div><span class="followup-review-message"><b>Mensagem deste estágio</b>${esc(c.mensagem || 'Mensagem não disponível na prévia.')}</span></div><span class="followup-review-index">${i + 1}</span></div>`;
+      const etapasSelect = `<option value="">Fora do fluxo</option>${FOLLOWUP_ETAPAS.map(([id, n]) => `<option value="${id}"${(c.etapaFollowup || rev.etapa) === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}<option value="ENCERRADO"${c.etapaFollowup === 'ENCERRADO' ? ' selected' : ''}>Encerrar fluxo</option>`;
+      return `<div class="followup-review-item"><input type="checkbox" data-followup-contact="${esc(tel)}" aria-label="Selecionar ${esc(c.nome || tel)} para o envio"${selecionado ? ' checked' : ''}><div class="followup-review-body"><div class="followup-review-contact"><b>${esc(c.nome || 'Cliente')}</b><span>${fmtTel(tel)}</span>${wa ? `<a class="btn whatsapp pequeno" href="https://wa.me/${wa}" target="_blank" rel="noopener noreferrer">Abrir conversa</a>` : ''}</div><div class="followup-review-summary"><b>Resumo do atendimento</b><span>${esc(resumo)}</span>${detalhes ? `<small>${esc(detalhes)}</small>` : ''}</div><span class="followup-review-message"><b>Mensagem deste estágio</b>${esc(c.mensagem || 'Mensagem não disponível na prévia.')}</span><div class="followup-review-contact-controls"><label><span>Etapa do funil</span><select class="input" id="followup-review-stage-${esc(tel)}">${etapasSelect}</select></label><label><span>Agendar novo contato</span><input class="input" id="followup-review-date-${esc(tel)}" type="date" min="${esc(diaKey(Date.now()))}" value="${esc(dataInputBR(c.followUpElegivelEm))}"></label><button class="btn pequeno" data-acao="salvar-followup-revisao" data-telefone-followup="${esc(tel)}">Salvar etapa/data</button><small>Ao salvar, o contato sai do lote atual. Na data escolhida, ele só volta a aparecer para revisão.</small></div></div><span class="followup-review-index">${i + 1}</span></div>`;
     }).join('');
     const extra = Math.max(0, Number(rev.resultado.elegiveis || 0) - total);
     area.innerHTML = `<div class="followup-review-backdrop" id="followup-review-backdrop"><section class="followup-review-modal" role="dialog" aria-modal="true" aria-labelledby="followup-review-title"><div class="followup-review-header"><div><span class="tag">Revisão do lote</span><h2 id="followup-review-title">${esc(nomeEtapa)}</h2><p class="muted">Confira cada contato e a mensagem personalizada. Desmarque quem não deve receber.</p></div><button class="btn pequeno" data-acao="fechar-revisao-followup" aria-label="Fechar revisão">Fechar</button></div><div class="followup-review-toolbar"><span id="followup-review-count"><b>${rev.selecionados.length}</b> de ${total} selecionados</span><span class="form-linha"><button class="btn pequeno" data-acao="selecionar-followup-todos">Selecionar todos</button><button class="btn pequeno" data-acao="selecionar-followup-nenhum">Limpar seleção</button></span></div><div class="followup-review-list">${opcoes}</div>${extra ? `<p class="followup-review-extra">Mais ${extra} contato(s) elegível(is) não aparecem neste lote de até ${total}. Depois de enviar ou desmarcar, faça uma nova prévia para revisar outros contatos.</p>` : ''}<div class="followup-review-footer"><span class="muted">O envio será feito só para os selecionados e ainda pede confirmação final.</span><div class="form-linha"><button class="btn" data-acao="fechar-revisao-followup">Cancelar</button><button class="btn principal" data-acao="enviar-revisao-followup"${!rev.selecionados.length || !agenteOnline() || comandoAtivo() ? ' disabled' : ''}>Enviar para ${rev.selecionados.length} contato(s)</button></div></div></section></div>`;
@@ -910,6 +920,33 @@ function textoRelatorio(n) {
     const button = document.querySelector('[data-acao="enviar-revisao-followup"]');
     if (count) count.innerHTML = `<b>${rev.selecionados.length}</b> de ${rev.resultado.contatos.length} selecionados`;
     if (button) { button.textContent = `Enviar para ${rev.selecionados.length} contato(s)`; button.disabled = !rev.selecionados.length || !agenteOnline() || !!comandoAtivo(); }
+  }
+
+  async function salvarAjusteFollowupRevisao(telefone) {
+    const rev = state.revisaoFollowup; if (!rev) return;
+    const contato = rev.resultado.contatos.find((c) => c.telefone === telefone);
+    if (!contato) return toast('Contato não encontrado na revisão.', 'erro');
+    const etapa = document.getElementById(`followup-review-stage-${telefone}`)?.value || null;
+    const dia = document.getElementById(`followup-review-date-${telefone}`)?.value || '';
+    const hoje = diaKey(Date.now());
+    if (dia && (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || dia < hoje)) return toast('Escolha hoje ou uma data futura.', 'erro');
+    const etapaValida = !etapa || etapa === 'ENCERRADO' || FOLLOWUP_ETAPAS.some(([id]) => id === etapa);
+    if (!etapaValida) return toast('Etapa inválida.', 'erro');
+    const agora = new Date().toISOString();
+    const ativa = FOLLOWUP_ETAPAS.some(([id]) => id === etapa);
+    const elegivelEm = ativa && dia ? new Date(`${dia}T00:00:00-03:00`).toISOString() : null;
+    const dados = {
+      followUpEtapa: etapa, followUpAtivo: ativa, followUpIgnorado: !ativa,
+      followUpElegivelEm: elegivelEm, followUpEnvioPendente: null, followUpRevisar: false,
+      followUpErro: null, atualizadoManualEm: agora, atualizadoEm: agora,
+    };
+    await db.collection('ic_contatos').doc(contato.chaveContato || telefone).set(dados, { merge: true });
+    Object.assign(contato, dados);
+    rev.selecionados = rev.selecionados.filter((x) => x !== telefone);
+    const checkbox = document.querySelector(`[data-followup-contact="${telefone}"]`);
+    if (checkbox) checkbox.checked = false;
+    atualizarSelecaoRevisao();
+    toast(elegivelEm ? `Contato realocado e agendado para ${dataBR(dia)}; removido deste lote.` : 'Contato realocado e removido deste lote.');
   }
 
   async function enviarRevisaoFollowup() {
@@ -1076,6 +1113,7 @@ function textoRelatorio(n) {
         if (a === 'prever-followup') return preverEtapaFollowup();
         if (a === 'prever-followup-etapa') return preverEtapaFollowupId(alvo.dataset.etapaFollowup);
         if (a === 'confirmar-followup') return confirmarDisparoFollowup(alvo.dataset.etapaFollowup);
+        if (a === 'salvar-followup-revisao') return salvarAjusteFollowupRevisao(alvo.dataset.telefoneFollowup);
         if (a === 'fechar-revisao-followup') { state.revisaoFollowup = null; return desenharRevisaoFollowup(); }
         if (a === 'selecionar-followup-todos' || a === 'selecionar-followup-nenhum') {
           const rev = state.revisaoFollowup; if (!rev) return;
