@@ -237,6 +237,15 @@ tbody tr.clicavel:hover td{background:#fff8f9}
   const E = { NOVO_CONTATO: 'NOVO_CONTATO', EM_ATENDIMENTO: 'EM_ATENDIMENTO', ORCAMENTO_ENVIADO: 'ORCAMENTO_ENVIADO', AGUARDANDO_CLIENTE: 'AGUARDANDO_CLIENTE', AGUARDANDO_EMPRESA: 'AGUARDANDO_EMPRESA', VENDA_CONCLUIDA: 'VENDA_CONCLUIDA', PERDIDO: 'PERDIDO', EM_ANALISE: 'EM_ANALISE' };
   const CONFIG = { atencaoHoras: 24 };
   const NOME = { NOVO_CONTATO: 'Novo contato', EM_ATENDIMENTO: 'Em atendimento', ORCAMENTO_ENVIADO: 'Orçamento enviado', AGUARDANDO_CLIENTE: 'Aguardando cliente', AGUARDANDO_EMPRESA: 'Aguardando empresa', VENDA_CONCLUIDA: 'Venda concluída', PERDIDO: 'Perdido', EM_ANALISE: 'Em análise' };
+  const FOLLOWUP_ETAPAS = [['TENTAR_CONTATO', 'Tentar contato'], ['FOLLOWUP_1', 'Follow-up 1'], ['FOLLOWUP_2', 'Follow-up 2'], ['ULTIMO_CONTATO', 'Último contato']];
+  const FOLLOWUP_PADRAO = {
+    mensagens: {
+      TENTAR_CONTATO: 'Oi{nome}! Tudo bem? Vi que você se interessou{produto}. Posso te ajudar com alguma informação?',
+      FOLLOWUP_1: 'Oi{nome}! Passando para saber se conseguiu ver minha mensagem{produto}. Se tiver alguma dúvida, estou por aqui 😊',
+      FOLLOWUP_2: 'Oi{nome}! Ainda posso te ajudar{produto}? Se quiser, posso explicar as opções e tirar suas dúvidas 😊',
+      ULTIMO_CONTATO: 'Oi{nome}! Esta é minha última mensagem por aqui{produto}. Se precisar de ajuda futuramente, é só me chamar 😊',
+    }, diasEntrada: 1, intervalosDias: { TENTAR_CONTATO: 0, FOLLOWUP_1: 1, FOLLOWUP_2: 1, ULTIMO_CONTATO: 1 },
+  };
   const FLAGS = {
     venda_sem_comprovante: 'Aceitou comprar, mas sem comprovante', comprovante_nao_verificado: 'Comprovante em imagem — conferir',
     perdido_trecho_fraco: 'Desistência não ficou clara', perdido_sem_prova: 'Desistência sem prova', venda_sem_prova: 'Venda sem prova',
@@ -376,7 +385,7 @@ function textoRelatorio(n) {
     stats: null, statsDemo: false, oportunidades: [], geralEm: 0,
     clientes: [], cursor: null, temMais: false, filtroEtapa: '', busca: '', clientesEm: 0,
     relDia: null, relDoc: null,
-    cfg: null, vivo: null, comandos: [], analises: [], agenteEm: 0,
+    cfg: null, followupCfg: null, vivo: null, comandos: [], analises: [], agenteEm: 0,
     abrir: null, historicoAbrir: [], msgsAbrir: null,
     timers: [], unsubComando: null,
   };
@@ -493,10 +502,13 @@ function textoRelatorio(n) {
   async function carregarAgente(forcar) {
     if (!forcar && fresco(state.agenteEm)) return;
     try {
-      const [cfg, vivo, cmds, an] = await Promise.all([
-        db.collection('ic_config').doc('agente').get(), db.collection('ic_config').doc('vivo').get(),
+      const [cfg, followup, vivo, cmds, an] = await Promise.all([
+        db.collection('ic_config').doc('agente').get(), db.collection('ic_config').doc('followup').get(),
+        db.collection('ic_config').doc('vivo').get(),
         db.collection('ic_comandos').orderBy('criadoEm', 'desc').limit(3).get(), db.collection('ic_analises').orderBy('em', 'desc').limit(15).get()]);
-      state.cfg = cfg.exists ? cfg.data() : null; state.vivo = vivo.exists ? vivo.data() : null;
+      state.cfg = cfg.exists ? cfg.data() : null;
+      state.followupCfg = { ...FOLLOWUP_PADRAO, ...(followup.exists ? followup.data() : {}), mensagens: { ...FOLLOWUP_PADRAO.mensagens, ...(followup.exists ? followup.data().mensagens : {}) }, intervalosDias: { ...FOLLOWUP_PADRAO.intervalosDias, ...(followup.exists ? followup.data().intervalosDias : {}) } };
+      state.vivo = vivo.exists ? vivo.data() : null;
       state.comandos = cmds.docs.map((d) => ({ id: d.id, ...d.data() })); state.analises = an.docs.map((d) => d.data()); state.agenteEm = Date.now();
       const ativo = comandoAtivo(); if (ativo) observarComando(ativo.id);
     } catch (e) { state.erro = erroTexto(e); }
@@ -604,12 +616,25 @@ function textoRelatorio(n) {
       const ROT = { pendente: 'Aguardando o agente pegar o pedido…', executando: 'Em andamento…', concluido: 'Concluído', erro: 'Erro', expirado: 'Expirado (o agente estava offline)' };
       const linhas = (c.progresso || []).slice(-6).map((p) => `<div class="muted">${quando(p.em)} · ${esc(p.texto)}</div>`).join('');
       const r = c.resultado;
-      const rotuloPedido = { ver: 'Só ver', exportar: 'Exportação JSON', 'importar-analises': 'Importação de análise', sincronizar: 'Sincronização' }[c.tipo] || 'Sincronização';
-      const res = c.status === 'concluido' && r ? `<div style="margin-top:8px">${c.tipo === 'exportar' ? `✓ ${esc(r.conversasExportadas || 0)} conversa(s) exportada(s) · lote ${esc(r.loteId || '')}` : c.tipo === 'importar-analises' ? `✓ ${esc(r.sucessos || 0)} importada(s) · ${esc(r.falhas || 0)} falha(s) · ${esc(r.pendentes || 0)} pendente(s)` : `✓ ${esc(r.conversasLidas || 0)} conversas lidas · ${esc(r.mensagensNovas || 0)} mensagens novas · ${esc(r.analisadas || 0)} analisadas${r.modo === 'ver' ? ' <span class="muted">(só leitura: nada foi gravado)</span>' : ''}`}</div>${c.tipo === 'exportar' && r.exportacaoChunks ? `<button class="btn pequeno" data-acao="baixar-exportacao" data-comando="${esc(c.id)}">Baixar arquivo JSON</button>` : ''}${(r.avisos || []).map((a) => `<div class="tag alerta">⚠ ${esc(a)}</div>`).join('')}` : '';
+      const rotuloPedido = { ver: 'Só ver', exportar: 'Exportação JSON', 'importar-analises': 'Importação de análise', sincronizar: 'Sincronização', 'prever-followup': 'Prévia do follow-up', 'disparar-followup': 'Envio do follow-up' }[c.tipo] || 'Sincronização';
+      const etapaFollowup = (id) => FOLLOWUP_ETAPAS.find((x) => x[0] === id)?.[1] || id || 'etapa';
+      const resumoFollowup = c.tipo === 'prever-followup'
+        ? `<div>Etapa <b>${esc(etapaFollowup(r?.etapa))}</b>: <b>${Number(r?.elegiveis || 0)}</b> contato(s) elegível(is) · limite de ${Number(r?.limitePorLote || 20)} por lote.${r?.aguardando ? ` ${Number(r.aguardando)} ainda não cumpriram o prazo configurado ou não têm telefone.` : ''}</div>${r?.elegiveis ? `<button class="btn principal pequeno" data-acao="confirmar-followup" data-etapa-followup="${esc(r.etapa)}">Revisar e disparar lote</button>` : ''}`
+        : `<div>Etapa <b>${esc(etapaFollowup(r?.etapa))}</b>: ${Number(r?.enviados || 0)} enviado(s), ${Number(r?.ignorados || 0)} ignorado(s), ${Number(r?.falhas || 0)} falha(s).</div>${(r?.avisos || []).map((a) => `<div class="tag alerta">⚠ ${esc(a)}</div>`).join('')}`;
+      const res = c.status === 'concluido' && r ? `<div style="margin-top:8px">${c.tipo === 'prever-followup' || c.tipo === 'disparar-followup' ? resumoFollowup : c.tipo === 'exportar' ? `✓ ${esc(r.conversasExportadas || 0)} conversa(s) exportada(s) · lote ${esc(r.loteId || '')}` : c.tipo === 'importar-analises' ? `✓ ${esc(r.sucessos || 0)} importada(s) · ${esc(r.falhas || 0)} falha(s) · ${esc(r.pendentes || 0)} pendente(s)` : `✓ ${esc(r.conversasLidas || 0)} conversas lidas · ${esc(r.mensagensNovas || 0)} mensagens novas · ${esc(r.analisadas || 0)} analisadas${r.modo === 'ver' ? ' <span class="muted">(só leitura: nada foi gravado)</span>' : ''}`}</div>${c.tipo === 'exportar' && r.exportacaoChunks ? `<button class="btn pequeno" data-acao="baixar-exportacao" data-comando="${esc(c.id)}">Baixar arquivo JSON</button>` : ''}${(r.avisos || []).map((a) => `<div class="tag alerta">⚠ ${esc(a)}</div>`).join('')}` : '';
       const err = c.status === 'erro' ? `<div class="tag alerta" style="margin-top:8px">⚠ ${esc(c.erro || 'erro')}</div>` : '';
       andamento = `<div class="sec"><h4>${esc(rotuloPedido)} · ${esc(ROT[c.status] || c.status)} · ${quando(c.criadoEm)}</h4>${linhas}${res}${err}</div>`;
     }
     return `<div class="linha" style="border:0;padding:0"><div>${pilula}</div><div class="form-linha"><button class="btn principal" id="btn-sync" data-acao="sync"${trava}>🔄 Sincronizar agora</button><button class="btn" data-acao="ver"${trava}>Só ver (sem IA)</button></div></div>${andamento}`;
+  }
+  function cardFunilFollowup() {
+    const f = state.followupCfg || FOLLOWUP_PADRAO, bloqueado = !agenteOnline() || !!comandoAtivo();
+    const campos = FOLLOWUP_ETAPAS.map(([id, nome], i) => {
+      const espera = i === 0 ? `<div class="muted" style="margin-top:8px">A primeira etapa entra após ${Number(f.diasEntrada ?? 1)} dia(s) sem interação.</div>`
+        : `<label class="muted" for="followup-dias-${id}">Aguardar depois da etapa anterior (dias)</label><input class="input" id="followup-dias-${id}" type="number" min="0" max="365" value="${Number(f.intervalosDias?.[id] ?? 1)}" style="max-width:180px">`;
+      return `<div class="sec"><h4>${esc(nome)}</h4><label class="muted" for="followup-msg-${id}">Mensagem · use {nome} e {produto}</label><textarea class="input" id="followup-msg-${id}" maxlength="1500" rows="3" style="width:100%;resize:vertical">${esc(f.mensagens?.[id] ?? FOLLOWUP_PADRAO.mensagens[id])}</textarea>${espera}</div>`;
+    }).join('');
+    return `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Funil de follow-up</h3></div><div class="card-b"><p class="muted">O painel acompanha o tempo sem interação e indica quais contatos estão prontos. Nenhuma mensagem sai sozinha: cada lote exige prévia e sua confirmação. Inclua ou pause contatos pela ficha. Clientes que responderem ou pedirem para parar são pausados. Máximo de 20 por lote, com 2,5 s entre envios.</p><label class="muted" for="followup-dias-entrada">Entrar no funil depois de (dias sem interação)</label><input class="input" id="followup-dias-entrada" type="number" min="0" max="365" value="${Number(f.diasEntrada ?? 1)}" style="max-width:180px">${campos}<div class="form-linha"><button class="btn" data-acao="salvar-followup-config">Salvar etapas e mensagens</button><select class="input" id="followup-lote-etapa" style="width:auto">${FOLLOWUP_ETAPAS.map(([id, nome]) => `<option value="${id}">${esc(nome)}</option>`).join('')}</select><button class="btn principal" data-acao="prever-followup"${bloqueado ? ' disabled' : ''}>Pré-visualizar etapa</button></div></div></div>`;
   }
   function telaAgente() {
     const cfg = state.cfg || {};
@@ -630,6 +655,7 @@ function textoRelatorio(n) {
           <div class="linha"><span>Importar análise JSON<div class="muted">Selecione a resposta da IA; o agente valida e atualiza o CRM.</div></span><span><button class="btn pequeno" data-acao="importar-analise-arquivo"${!agenteOnline() || comandoAtivo() ? ' disabled' : ''}>Escolher JSON</button><input type="file" id="arquivo-analise" accept=".json,application/json" class="hidden"></span></div>
           <div class="linha"><span>Importar resultado (.json)<div class="muted">Arquivo gerado pelo importador de conversas.</div></span><span><button class="btn pequeno" data-acao="importar">Escolher arquivo</button><input type="file" id="arquivo" accept=".json,application/json" class="hidden"></span></div>
           <div class="linha"><span>Recalcular funil<div class="muted">Lê todos os clientes. Use só se os números ficarem estranhos.</div></span><button class="btn pequeno" data-acao="recalcular">Recalcular</button></div></div></div></div>
+      ${cardFunilFollowup()}
       <div class="card" style="margin-top:16px"><div class="card-h"><h3>Últimas análises</h3></div><div class="card-b tabela-wrap"><table><thead><tr><th>Quando</th><th>Cliente</th><th>Resultado</th><th>Tokens (entrada / saída)</th><th>Custo</th></tr></thead><tbody>${linhasAn || '<tr><td colspan="5" class="vazio">Nenhuma análise ainda.</td></tr>'}</tbody></table></div></div>`;
   }
 
@@ -667,6 +693,7 @@ function textoRelatorio(n) {
     const ia = c.ia || {}; const ev = new Set(ia.evidencias || []);
     const mensagemSugerida = mensagemWhatsApp(c);
     const opcoes = Object.keys(NOME).map((e) => `<option value="${e}"${c.etapa === e ? ' selected' : ''}>${esc(NOME[e])}</option>`).join('');
+    const opcoesFollowup = `<option value="">Fora do fluxo</option>${FOLLOWUP_ETAPAS.map(([id, nome]) => `<option value="${id}"${c.followUpEtapa === id && c.followUpAtivo ? ' selected' : ''}>${esc(nome)}</option>`).join('')}<option value="RESPONDEU"${c.followUpEtapa === 'RESPONDEU' ? ' selected' : ''}>Pausado · respondeu</option><option value="CANCELADO"${c.followUpEtapa === 'CANCELADO' ? ' selected' : ''}>Pausado · pediu para parar</option><option value="ENCERRADO"${c.followUpEtapa === 'ENCERRADO' ? ' selected' : ''}>Fluxo encerrado</option>`;
     const sugestao = ia.etapa_sugerida && ia.etapa_sugerida !== c.etapa ? `<div class="muted">A IA sugeriu: ${esc(NOME[ia.etapa_sugerida] || ia.etapa_sugerida)}</div>` : '';
     const hist = state.historicoAbrir.map((h) => `<div class="linha"><span>${esc(NOME[h.de] || h.de || '—')} → <b>${esc(NOME[h.para] || h.para)}</b><div class="muted">${h.origem === 'manual' ? 'por ' + esc(h.usuario || 'equipe') : 'IA'} · ${esc(h.motivo || '')}</div></span><span class="muted">${quando(h.em)}</span></div>`).join('') || '<div class="muted">Sem mudanças registradas.</div>';
     const msgs = state.msgsAbrir === null ? '<button class="btn pequeno" data-acao="conversa">Mostrar a conversa original (até 60 mensagens)</button>'
@@ -679,6 +706,7 @@ function textoRelatorio(n) {
       <div class="sec"><h4>Sugestão de mensagem · ${esc(NOME[c.etapa] || 'atendimento')}</h4><div class="mensagem-sugerida">${esc(mensagemSugerida)}</div><div class="muted" style="margin-top:7px">A mensagem abre preenchida no WhatsApp; você revisa e decide se envia.</div></div>
       <div class="sec"><h4>Dados</h4><div class="muted">Produto: ${esc(ia.produto_interesse || '—')} · Tema: ${esc(ia.tema_convite || '—')} · Valor: ${moeda(ia.valor_apresentado)} · Próxima ação: ${esc(ia.proxima_acao || '—')}</div></div>
       <div class="sec"><h4>Corrigir etapa</h4><div class="form-linha"><select class="input" id="nova-etapa" style="width:auto">${opcoes}</select><input class="input" id="motivo" placeholder="Motivo (opcional)" style="flex:1;min-width:140px"><button class="btn principal pequeno" data-acao="salvar-etapa">Salvar</button>${c.etapaManual ? '<button class="btn pequeno" data-acao="devolver">Devolver para a IA</button>' : ''}</div></div>
+      <div class="sec"><h4>Funil de follow-up</h4><p class="muted">Este contato precisa ter uma conversa individual no WhatsApp. Ao escolher uma etapa, ele entra na fila; se responder ou pedir para parar, o agente pausa o fluxo.</p><div class="form-linha"><select class="input" id="followup-etapa-contato" style="width:auto">${opcoesFollowup}</select><button class="btn pequeno" data-acao="salvar-followup-contato">Salvar etapa do follow-up</button></div>${c.followUpRevisar ? `<div class="aviso" style="margin-top:8px">Envio precisa de revisão${c.followUpErro ? ': ' + esc(c.followUpErro) : ' para evitar uma mensagem duplicada'}. Escolha uma etapa para retomar.</div>` : ''}${c.followUpUltimoEnvioEm ? `<div class="muted" style="margin-top:6px">Último envio: ${quando(c.followUpUltimoEnvioEm)}</div>` : ''}</div>
       <div class="sec"><h4>Histórico de mudanças</h4>${hist}</div>
       <div class="sec"><h4>Conversa</h4>${msgs}</div></aside></div>`;
   }
@@ -704,6 +732,37 @@ function textoRelatorio(n) {
     c.etapaManual = false; desenharGaveta(c); desenharConteudo(); toast('Devolvido para a IA');
   }
 
+  async function salvarEtapaFollowup(tel) {
+    const c = contatoAberto(); if (!c) return;
+    const etapa = document.getElementById('followup-etapa-contato')?.value || null;
+    const ativa = FOLLOWUP_ETAPAS.some(([id]) => id === etapa);
+    const agora = new Date().toISOString();
+    await db.collection('ic_contatos').doc(tel).set({ followUpEtapa: etapa, followUpAtivo: ativa, followUpIgnorado: !ativa, followUpElegivelEm: null, followUpEnvioPendente: null, followUpRevisar: false, followUpErro: null, atualizadoManualEm: agora }, { merge: true });
+    Object.assign(c, { followUpEtapa: etapa, followUpAtivo: ativa, followUpIgnorado: !ativa, followUpElegivelEm: null, followUpEnvioPendente: null, followUpRevisar: false, followUpErro: null, atualizadoManualEm: agora });
+    desenharGaveta(c); toast(ativa ? 'Contato incluído no funil' : 'Follow-up pausado para este contato');
+  }
+
+  async function salvarConfigFollowup() {
+    const mensagens = {}, intervalosDias = {};
+    const diasEntrada = Number(document.getElementById('followup-dias-entrada')?.value);
+    if (!Number.isInteger(diasEntrada) || diasEntrada < 0 || diasEntrada > 365) throw new Error('O prazo para entrar no funil deve ser de 0 a 365 dias.');
+    for (let index = 0; index < FOLLOWUP_ETAPAS.length; index++) {
+      const [id] = FOLLOWUP_ETAPAS[index];
+      const mensagem = document.getElementById(`followup-msg-${id}`)?.value.trim() || '';
+      if (!mensagem) throw new Error(`Escreva a mensagem da etapa ${id}.`);
+      mensagens[id] = mensagem;
+      if (index > 0) {
+        const dias = Number(document.getElementById(`followup-dias-${id}`)?.value);
+        if (!Number.isInteger(dias) || dias < 0 || dias > 365) throw new Error('Os intervalos entre etapas devem ser de 0 a 365 dias.');
+        intervalosDias[id] = dias;
+      }
+    }
+    intervalosDias.TENTAR_CONTATO = 0;
+    const doc = { mensagens, diasEntrada, intervalosDias, atualizadoEm: new Date().toISOString(), atualizadoPor: state.user.email || null };
+    await db.collection('ic_config').doc('followup').set(doc, { merge: true });
+    state.followupCfg = { ...FOLLOWUP_PADRAO, ...doc }; toast('Mensagens e intervalos salvos');
+  }
+
   function dividirTextoJson(texto, limite = 400000) {
     const partes = []; let atual = '', bytes = 0; const enc = new TextEncoder();
     for (const caractere of texto) { const n = enc.encode(caractere).length; if (bytes + n > limite) { partes.push(atual); atual = ''; bytes = 0; } atual += caractere; bytes += n; }
@@ -727,9 +786,26 @@ function textoRelatorio(n) {
       }
       comando.entradaChunks = partes.length;
     }
+    if (tipo === 'prever-followup' || tipo === 'disparar-followup') comando.dadosComando = dadosImportacao;
     await ref.set(comando);
     state.comandos.unshift({ id: ref.id, tipo, status: 'pendente', criadoEm: new Date().toISOString(), progresso: [] });
     observarComando(ref.id); atualizarBarraAgente(); toast('Pedido enviado ao agente');
+  }
+
+  async function confirmarDisparoFollowup(etapa) {
+    const c = state.comandos.find((x) => x.tipo === 'prever-followup' && x.status === 'concluido' && x.resultado?.etapa === etapa);
+    const r = c?.resultado; if (!r?.elegiveis) return toast('Não há contatos prontos para esta etapa.');
+    const quantidade = Math.min(Number(r.elegiveis), Number(r.limitePorLote || 20));
+    const nome = FOLLOWUP_ETAPAS.find((x) => x[0] === etapa)?.[1] || etapa;
+    if (!confirm(`Enviar a mensagem da etapa “${nome}” para até ${quantidade} contato(s)?\n\nSerão usados apenas contatos incluídos no funil e encontrados nas conversas individuais do WhatsApp. O envio não pode ser desfeito.`)) return;
+    const f = state.followupCfg || FOLLOWUP_PADRAO;
+    await enviarComando('disparar-followup', { etapa, mensagem: f.mensagens[etapa], diasEntrada: f.diasEntrada, intervalosDias: f.intervalosDias, maximoAutorizado: quantidade, confirmadoNoPainel: true });
+  }
+
+  async function preverEtapaFollowup() {
+    await salvarConfigFollowup();
+    const f = state.followupCfg || FOLLOWUP_PADRAO;
+    return enviarComando('prever-followup', { etapa: document.getElementById('followup-lote-etapa').value, diasEntrada: f.diasEntrada });
   }
 
   async function baixarExportacao(id) {
@@ -859,6 +935,10 @@ function textoRelatorio(n) {
         if (a === 'fechar') { state.abrir = null; return desenharGaveta(null); }
         if (a === 'conversa') return carregarConversa();
         if (a === 'salvar-etapa') return corrigir(state.abrir, document.getElementById('nova-etapa').value, document.getElementById('motivo').value.trim());
+        if (a === 'salvar-followup-contato') return salvarEtapaFollowup(state.abrir);
+        if (a === 'salvar-followup-config') return salvarConfigFollowup();
+        if (a === 'prever-followup') return preverEtapaFollowup();
+        if (a === 'confirmar-followup') return confirmarDisparoFollowup(alvo.dataset.etapaFollowup);
         if (a === 'devolver') return devolver(state.abrir);
         if (a === 'copiar') { const t = document.getElementById('rel-texto'); if (t && navigator.clipboard) await navigator.clipboard.writeText(t.textContent); return toast('Relatório copiado'); }
         if (a === 'sync') return enviarComando('sincronizar');
