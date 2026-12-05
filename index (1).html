@@ -1240,6 +1240,13 @@
               <input type="number" id="metaVendas" placeholder="Calculado automaticamente">
             </div>
           </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Meta de Taxa de Conversão (%)</label>
+              <input type="number" id="metaConversao" placeholder="Ex: 15" min="0" max="100" step="0.1">
+              <span style="font-size:11px;color:var(--ink-muted);margin-top:3px;">Comparada à conversão calculada com os dados do CRM</span>
+            </div>
+          </div>
           <div class="form-row cols-3">
             <div class="form-group">
               <label>Meta de ROI (x) <span style="color:var(--rose);font-size:10px;">auto</span></label>
@@ -1620,6 +1627,13 @@ let pedidosPendentesForm = []; // leads do formulário externo aguardando confir
 
 const firebaseConfigured = true;
 let db = null;
+let crmDb = null;
+let crmAuth = null;
+let crmStats = null;
+let crmRelatorios = [];
+let crmMetricasCarregando = false;
+let crmLoginEmail = '';
+let crmLoginSenha = '';
 let vendaFirestoreIdPorId = new Map();
 let vendaFirestoreDocRef = new WeakMap();
 
@@ -1915,6 +1929,57 @@ async function loadFromFirebase() {
       recalcularRankingSite().catch(e=>console.warn('Não foi possível atualizar a ordem de mais vendidos:',e));
     });
   }catch(e){console.warn('Firebase falhou:',e);setStatus('⚠️ Offline — dados locais');hideLoading();}
+}
+
+// Métricas do CRM: leitura separada, sem alterar o Firebase da gestão.
+const CRM_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDdH7xxpRB_zNQosthF2XMkajFTF3_DaPg',
+  authDomain: 'luluzices-crm.firebaseapp.com',
+  projectId: 'luluzices-crm',
+  storageBucket: 'luluzices-crm.firebasestorage.app',
+  messagingSenderId: '1095780884175',
+  appId: '1:1095780884175:web:a5f0615694748a116561ba'
+};
+
+function crmMetricasDoTrimestre() {
+  const agora = new Date(), inicio = new Date(agora.getFullYear(), agora.getMonth() - 2, 1);
+  const rel = crmRelatorios.filter(r => r?.dia && new Date(`${r.dia}T12:00:00`) >= inicio);
+  const conversas = rel.reduce((s, r) => s + (Number(r.conversasRecebidas) || 0), 0);
+  const vendas = rel.reduce((s, r) => s + (Number(r.vendasConcluidas) || 0), 0);
+  return { conversas, vendas, taxa: conversas ? (vendas / conversas) * 100 : null, dias: rel.length };
+}
+
+function renderMetricasCRM() {
+  const valor = document.getElementById('crmConversaoValor'), sub = document.getElementById('crmConversaoSub');
+  if (!valor || !sub) return;
+  const hoje = crmStats || {}, conversas = Number(hoje.conversasRecebidas) || 0, vendas = Number(hoje.vendasConcluidas) || 0;
+  const taxa = conversas ? (vendas / conversas) * 100 : null, trimestre = crmMetricasDoTrimestre();
+  const meta = Number(getMeta(getDashMesKey()).conversao) || 0;
+  valor.textContent = taxa == null ? '—' : `${taxa.toFixed(1)}%`;
+  const comparacao = meta ? `Meta: ${meta.toFixed(1)}%` : 'Meta não definida';
+  sub.innerHTML = `${conversas} conversa(s) · ${vendas} venda(s) · ${comparacao}<br><span style="color:var(--ink-muted)">Média trimestral: ${trimestre.taxa == null ? '—' : trimestre.taxa.toFixed(1) + '%'}</span>`;
+  valor.style.color = meta && taxa != null ? (taxa >= meta ? 'var(--green)' : 'var(--red)') : '';
+}
+
+async function carregarMetricasCRM(email = crmLoginEmail, senha = crmLoginSenha) {
+  if (crmMetricasCarregando || !email || !senha) return;
+  crmMetricasCarregando = true;
+  try {
+    const app = firebase.apps.find(a => a.name === 'crmMetricas') || firebase.initializeApp(CRM_FIREBASE_CONFIG, 'crmMetricas');
+    crmAuth = app.auth(); crmDb = app.firestore();
+    if (!crmAuth.currentUser) await crmAuth.signInWithEmailAndPassword(email, senha);
+    const [statsSnap, relSnap] = await Promise.all([
+      crmDb.collection('ic_stats').doc('atual').get(),
+      crmDb.collection('ic_relatorios').orderBy('dia', 'desc').limit(100).get()
+    ]);
+    crmStats = statsSnap.exists ? statsSnap.data() : null;
+    crmRelatorios = relSnap.docs.map(d => d.data());
+    renderMetricasCRM();
+  } catch (e) {
+    console.warn('Métricas do CRM indisponíveis:', e);
+    const sub = document.getElementById('crmConversaoSub');
+    if (sub) sub.textContent = 'CRM não conectado — use o mesmo login do CRM.';
+  } finally { crmMetricasCarregando = false; }
 }
 
 function setStatus(msg) {
@@ -2678,6 +2743,7 @@ function renderDashboard() {
   }
 
   const meta = getMeta(mesKey);
+  renderMetricasCRM();
   const vm = getVendasMes(mesKey);           // inclui finalizados neste mês (para receita)
   const vmCriados = getVendasMesCriados(mesKey); // só criados neste mês (para contagem/ticket)
   const fatTotal = getFaturamento(vm, mesKey);
@@ -2721,6 +2787,11 @@ function renderDashboard() {
       <div class="kpi-label">Total de Pedidos</div>
       <div class="kpi-value">${totalPedidos}</div>
       <div class="kpi-sub">${vconcluidas} finalizados &nbsp;|&nbsp; Meta: ${meta.vendas} <span class="kpi-badge ${totalPedidos>=meta.vendas?'badge-up':'badge-neutral'}">${((totalPedidos/(meta.vendas||1))*100).toFixed(0)}%</span></div>
+    </div>
+    <div class="kpi-card" style="--kpi-color:var(--rose)">
+      <div class="kpi-label">Taxa de Conversão</div>
+      <div class="kpi-value" id="crmConversaoValor">—</div>
+      <div class="kpi-sub" id="crmConversaoSub">CRM: carregando métricas…</div>
     </div>
     <div class="kpi-card" style="--kpi-color:var(--amber)">
       <div class="kpi-label">Ticket Médio</div>
@@ -4464,6 +4535,7 @@ function renderMetas() {
   document.getElementById('metaLucro').value = m.lucro||'';
   document.getElementById('metaReceita').value = m.receita||'';
   document.getElementById('metaVendas').value = m.vendas||'';
+  document.getElementById('metaConversao').value = m.conversao||'';
   document.getElementById('metaDias').value = m.dias||31;
 
   // ROI e CAC: usa o salvo, ou se vazio pré-preenche com média trimestral
@@ -4492,9 +4564,10 @@ function renderMetas() {
     const [y,mo]=k.split('-');
     const label=new Date(parseInt(y),parseInt(mo)-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
     const lucroLabel = m.lucro ? ` · Meta Lucro: ${BRL(m.lucro)}` : '';
+    const conversaoLabel = m.conversao ? ` · Conversão: ${Number(m.conversao).toFixed(1)}%` : '';
     return `<div style="background:var(--cream);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:14px 16px;margin-bottom:10px">
       <div style="font-weight:600;font-size:14px">${label}</div>
-      <div style="font-size:12px;color:var(--ink-muted);margin-top:4px">Receita: ${BRL(m.receita)}${lucroLabel} · Vendas: ${m.vendas} · ROI: ${m.roi||'—'}x · CAC: ${BRL(m.cac)} · ${m.dias} dias</div>
+      <div style="font-size:12px;color:var(--ink-muted);margin-top:4px">Receita: ${BRL(m.receita)}${lucroLabel}${conversaoLabel} · Vendas: ${m.vendas} · ROI: ${m.roi||'—'}x · CAC: ${BRL(m.cac)} · ${m.dias} dias</div>
     </div>`;
   }).join('') || '<div class="empty-state"><div class="icon">🎯</div><p>Nenhuma meta configurada</p></div>';
 }
@@ -4504,6 +4577,7 @@ function saveMeta() {
   const ano=parseInt(document.getElementById('metaAno').value);
   metas[getMesKey(mes,ano)]={
     lucro: parseFloat(document.getElementById('metaLucro').value)||0,
+    conversao: parseFloat(document.getElementById('metaConversao').value)||0,
     receita:parseFloat(document.getElementById('metaReceita').value)||0,
     vendas:parseInt(document.getElementById('metaVendas').value)||0,
     roi:parseFloat(document.getElementById('metaROI').value)||0,
@@ -5554,6 +5628,7 @@ async function init() {
 
   // Desenha a estrutura com o cache local antes de iniciar qualquer leitura remota.
   updateTarefasBadge();initOcultarValores();initTheme();initCorPersonalizada();renderDashboard();hideLoading();
+  renderMetricasCRM();
   if(firebaseConfigured){
     loadFromFirebase().then(()=>{renderPage(currentPage);updateTarefasBadge();}).catch(e=>console.warn('Falha na atualização em segundo plano:',e));
   }else setStatus('Firebase não configurado — dados locais');
@@ -5577,8 +5652,11 @@ async function checkLogin() {
 
   try {
     await firebase.auth().signInWithEmailAndPassword(email, senha);
+    crmLoginEmail = email;
+    crmLoginSenha = senha;
     LS.set('logado', true);
     liberarAcesso();
+    carregarMetricasCRM(email, senha);
   } catch (e) {
     showToast('E-mail ou senha incorretos 🔒', 'error');
     if (btnErro) { btnErro.textContent = 'E-mail ou senha incorretos.'; btnErro.style.display = 'block'; }
