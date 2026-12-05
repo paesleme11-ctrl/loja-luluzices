@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#e8546a">
+<meta name="theme-color" content="#368f84">
 <title>Luluzices CRM</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -248,6 +248,42 @@ tbody tr.clicavel:hover td{background:#fff8f9}
 @media(max-width:600px){.followup-review-backdrop{padding:0;align-items:end}.followup-review-modal{max-height:94vh;border-radius:18px 18px 0 0}.followup-review-header{padding:18px 16px 12px}.followup-review-toolbar{padding:10px 16px;align-items:flex-start;flex-direction:column}.followup-review-list{padding:6px 12px}.followup-review-footer{padding:12px 16px;align-items:stretch;flex-direction:column}.followup-review-footer>.form-linha{justify-content:flex-end}.followup-review-extra{padding:0 16px}.followup-review-contact-controls{grid-template-columns:1fr}.followup-review-contact-controls small{grid-column:auto}.followup-review-contact-controls>.btn{justify-self:start}}
 @media(max-width:760px){.dashboard-graficos{gap:14px}.grafico-rotulo{font-size:9px}.funil-visual{gap:7px}}
 
+</style>
+<style>
+/* Paleta escura aprovada para o CRM. Tipografia, estrutura e funções preservadas. */
+:root{--bg:#090a0e;--surface:#15161c;--surface-2:#1c1d24;--ink:#f4f1f3;--ink-2:#d0cbd0;--muted:#9b949d;--line:#34333b;--accent:#4db8a7;--accent-dark:#83d4c6;--accent-soft:#18332f;--ok:#65c59d;--warn:#edb856;--bad:#f07777;--info:#79a9ed;--purple:#b99be8;--shadow:0 8px 24px rgba(0,0,0,.24)}
+html,body{background:#090a0e;color:var(--ink)}
+.side{background:#101116;color:var(--ink);border-color:var(--line);box-shadow:4px 0 24px rgba(0,0,0,.2)}
+.main{background:#090a0e}
+.card,.gaveta,.followup-review-modal{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:var(--shadow)}
+.nav{color:var(--ink-2)}.nav:hover,.nav.ativo{background:#25232b;color:#fff}
+.topo h2,.card h3,.card-h h3,.sec h4{color:#f6f3f5}
+.input,select.input,input,select,textarea{background:#1b1c23;color:var(--ink);border-color:#44414b}
+.input::placeholder,input::placeholder,textarea::placeholder{color:var(--muted)}
+th,.followup-review-toolbar,.followup-review-contact-controls,.followup-review-footer{background:#1b1c23;color:var(--ink-2);border-color:var(--line)}
+tbody tr.clicavel:hover td{background:#22212a}
+.mensagem-sugerida,.followup-etapa,.followup-review-message{background:#1b1c23;border-color:#3b343e;color:var(--ink-2)}
+.followup-status{background:#24232b;color:var(--ink-2)}
+.followup-review-backdrop{background:rgba(0,0,0,.72)}
+.btn.whatsapp{color:#75d8a9;background:#17352b;border-color:#285541}
+.btn.whatsapp:hover{background:#1c4937;border-color:#347252}
+.funil-canal{background:#252831}.grafico-grade{stroke:#3b3e46}
+.side .rodape{border-color:var(--line)}
+.logo i{background:linear-gradient(145deg,#58c4b2,#317f77);box-shadow:0 5px 12px #4db8a735}
+.kpi::before{background:linear-gradient(90deg,var(--accent),#7bd0c2 68%,transparent)}
+.followup-etapa{background:linear-gradient(160deg,#181a20,#15161c);border-color:#343740}
+.followup-numero{background:#287f75}
+.followup-contagens b{color:#75cbbb}
+.followup-review-index{background:#252831;color:#c4c7ce}
+.followup-review-message{background:#1b1d23;border-color:#383c45}
+.followup-review-toolbar,.followup-review-contact-controls{background:#1b1d23;border-color:#383c45}
+.nav.ativo{background:#1b2b2c;color:#a6e3d7;box-shadow:inset 3px 0 var(--accent)}
+.btn.principal{background:#368f84;border-color:#368f84}
+.btn.principal:hover{background:#28786f}
+.aviso{background:#1b302d;border-color:#315a53}
+.msg.empresa{background:#1c302e;border-color:#315a53}
+.input:focus{outline:3px solid #4db8a72b;border-color:var(--accent)}
+.funil-forma,.funil-forma.f-1,.funil-forma.f-2,.funil-forma.f-3,.funil-forma.f-4{background:linear-gradient(90deg,#327f79,#51b4a6)}
 </style>
 </head>
 <body>
@@ -620,7 +656,7 @@ function textoRelatorio(n) {
     const max = Math.max(1, ...Object.values(por));
     const total = Object.values(por).reduce((a, b) => a + b, 0);
     const etapasGrafico = Object.keys(NOME);
-    const coresGrafico = ['#e8546a','#ed7184','#f08b9a','#ce4d65','#f2a0aa','#a93b55','#c8b8ba','#926d75'];
+    const coresGrafico = ['#4db8a7','#66aeb5','#6a91b9','#72c4b1','#648f9c','#7b8298','#9ca3af','#626d7a'];
     const nomesCurto = { NOVO_CONTATO:'Novo', EM_ATENDIMENTO:'Atendimento', ORCAMENTO_ENVIADO:'Orçamento', AGUARDANDO_CLIENTE:'Aguarda cliente', AGUARDANDO_EMPRESA:'Aguarda equipe', VENDA_CONCLUIDA:'Vendas', PERDIDO:'Perdidos', EM_ANALISE:'Em análise' };
     const larguraColuna = 88, baseY = 204, topoY = 28, alturaGrafico = baseY - topoY, barraW = 48;
     const linhasGrade = [0, .25, .5, .75, 1].map((f) => { const y = baseY - alturaGrafico * f; return `<line x1="28" y1="${y}" x2="748" y2="${y}" class="grafico-grade"/><text x="20" y="${y + 4}" text-anchor="end" class="grafico-eixo">${Math.round(max * f)}</text>`; }).join('');
