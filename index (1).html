@@ -1962,7 +1962,12 @@ function renderMetricasCRM() {
 }
 
 async function carregarMetricasCRM(email = crmLoginEmail, senha = crmLoginSenha) {
-  if (crmMetricasCarregando || !email || !senha) return;
+  if (crmMetricasCarregando) return;
+  if (!email || !senha) {
+    const sub = document.getElementById('crmConversaoSub');
+    if (sub) sub.textContent = 'Faça login novamente para conectar ao CRM.';
+    return;
+  }
   crmMetricasCarregando = true;
   try {
     const app = firebase.apps.find(a => a.name === 'crmMetricas') || firebase.initializeApp(CRM_FIREBASE_CONFIG, 'crmMetricas');
