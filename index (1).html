@@ -661,34 +661,36 @@
 }
 </style>
 <style>
-/* Redesign visual aprovado: mantém identidade Luluzices e regras do sistema. */
-:root{--cream:#090a0e;--warm:#111218;--ink:#f4f1f3;--ink-light:#c7c1c7;--ink-muted:#9b949d;--border:#34333b;--surface:#15161c;--surface-2:#1c1d24;--rose-light:#3a2029;--green-light:#17352b;--amber-light:#392b17;--blue-light:#1c2b42;--purple-light:#2d2340;--shadow-lg:0 10px 32px rgba(0,0,0,.38)}
-html,body{background:#090a0e;color:#f4f1f3}
+/* Template aprovado com a paleta original da Luluzices. */
+:root{--cream:#fdf6f0;--warm:#f5ebe0;--ink:#1a1214;--ink-light:#5a4a50;--ink-muted:#9a8890;--border:#ecddd6;--surface:#fff;--surface-2:#fffdfb;--rose-light:#f9dde1;--green-light:#d4f0e4;--amber-light:#fef3dc;--blue-light:#dce9f8;--purple-light:#ede9fe;--shadow-lg:0 8px 32px rgba(26,18,20,.12)}
+html,body{background:#f8f4f0;color:#1a1214}
 body,body *{font-family:'Manrope','Segoe UI',sans-serif!important}
-.sidebar{background:#101116;color:#f4f1f3}
-.main{background:#090a0e}
-.topbar,.card,.kpi-card,.stat-card,.panel,.table-wrap,.login-box,.modal,.tarefas-filter-bar,.massa-toolbar,.tarefa-card,.status-select,.filter-chip,.tarefas-chip,.page-btn,.produto-sugestoes,.saldo-box,input,select,textarea{background:#15161c!important;color:#f4f1f3!important;border-color:#34333b!important}
-[style*="background:#fff"],[style*="background: #fff"],[style*="background:white"]{background:#15161c!important;color:#f4f1f3!important;border-color:#34333b!important}
-.topbar,.card,.modal,.panel,.table-wrap{box-shadow:0 8px 24px rgba(0,0,0,.24)}
-.card-header,.modal-header,th{background:#1b1c23!important;color:#e8e4e7;border-color:#34333b}
-#loginOverlay{background:#090a0e!important}
-#loginOverlay>div{background:#15161c!important;color:#f4f1f3;border-color:#34333b!important}
-input::placeholder,textarea::placeholder{color:#96909a}
-.page-title,.card-title,.modal-title,h1,h2,h3,h4{font-family:'Manrope','Segoe UI',sans-serif!important;color:#f6f3f5}
-.table td,.table th,td,th{border-color:#34333b}
-tr:hover td,tbody tr:hover td{background:#1e1e26}
-.nav-icon{filter:grayscale(1);opacity:.72;color:#b6b1bb}
-.nav-item.active .nav-icon{filter:none;opacity:1;color:#ff8292}
-.tarefas-filter-bar{background:#15161c!important;color:#c7c1c7!important;border-color:#34333b!important}
-.tarefas-chip{background:#202128!important;color:#d3cfd4!important;border-color:#45434d!important}
-.tarefas-chip.active-all{background:#34343d!important;color:#fff!important;border-color:#6c6975!important}
-.tarefas-chip.active-pagamentos{background:#382126!important;color:#ff9aa6!important;border-color:#8d4352!important}
-.tarefas-chip.active-agendadas{background:#352a19!important;color:#f0c276!important;border-color:#876b36!important}
-.tarefas-chip.active-producao,.tarefas-chip.active-personalizados{background:#2c243a!important;color:#c5a8ef!important;border-color:#66518b!important}
-.tarefas-chip .chip-count{background:#34343d!important;color:#e2dfe4!important}
-.btn-secondary,.btn-outline{background:#202128;color:#e7e3e6;border-color:#45434d}
-.btn-secondary:hover,.btn-outline:hover{background:#2b2a33}
-.nav-item.active{background:rgba(232,84,106,.16)}
+.main{background:#f8f4f0}
+.topbar,.card,.kpi-card,.stat-card,.panel,.table-wrap,.login-box,.modal,.tarefas-filter-bar,.massa-toolbar,.tarefa-card,.status-select,.filter-chip,.tarefas-chip,.page-btn,.produto-sugestoes,.saldo-box,input,select,textarea{background:#fff!important;color:#1a1214!important;border-color:#ecddd6!important}
+[style*="background:#fff"],[style*="background: #fff"],[style*="background:white"]{background:#fff!important;color:#1a1214!important;border-color:#ecddd6!important}
+.topbar,.card,.modal,.panel,.table-wrap{box-shadow:0 5px 20px rgba(26,18,20,.08)}
+.card-header,.modal-header,th{background:#fffaf7!important;color:#34272b;border-color:#ecddd6}
+#loginOverlay{background:#f8f4f0!important}
+#loginOverlay>div{background:#fff!important;color:#1a1214;border-color:#ecddd6!important}
+input::placeholder,textarea::placeholder{color:#9a8890}
+.page-title,.card-title,.modal-title,h1,h2,h3,h4{font-family:'Manrope','Segoe UI',sans-serif!important;color:#1a1214}
+.table td,.table th,td,th{border-color:#ecddd6}
+tr:hover td,tbody tr:hover td{background:#fff8f7}
+.sidebar{background:#1a1214;color:#fff}
+.nav-icon{filter:grayscale(1);opacity:.72;color:#b8aeb2}
+.nav-item.active{background:rgba(232,84,106,.14);color:#c23650;border-left-color:#e8546a}
+.nav-item.active .nav-icon{filter:none;opacity:1;color:#e8546a}
+.tarefas-filter-bar{background:#fff!important;color:#5a4a50!important;border-color:#ecddd6!important}
+.tarefas-chip{background:#fff!important;color:#5a4a50!important;border-color:#ecddd6!important}
+.tarefas-chip.active-all{background:#1a1214!important;color:#fff!important;border-color:#1a1214!important}
+.tarefas-chip.active-pagamentos{background:#f9dde1!important;color:#c23650!important;border-color:#e8546a!important}
+.tarefas-chip.active-agendadas{background:#fef3dc!important;color:#9a5f00!important;border-color:#f0a030!important}
+.tarefas-chip.active-producao,.tarefas-chip.active-personalizados{background:#ede9fe!important;color:#6b45a1!important;border-color:#7c3aed!important}
+.tarefas-chip .chip-count{background:rgba(26,18,20,.1)!important;color:inherit!important}
+.btn-secondary,.btn-outline{background:#fff;color:#5a4a50;border-color:#ecddd6}
+.btn-secondary:hover,.btn-outline:hover{background:#fff8f7}
+body.dark{--cream:#fdf6f0;--warm:#f5ebe0;--ink:#1a1214;--ink-light:#5a4a50;--ink-muted:#9a8890;--border:#ecddd6;--surface:#fff;--surface-2:#fffdfb;--rose-light:#f9dde1;--green-light:#d4f0e4;--amber-light:#fef3dc;--blue-light:#dce9f8;--purple-light:#ede9fe}
+body.dark .sidebar{background:#1a1214}
 </style>
 </head>
 <body>
