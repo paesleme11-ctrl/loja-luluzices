@@ -473,7 +473,7 @@ function textoRelatorio(n) {
     root().innerHTML = `<div class="app">
       <aside class="side"><div class="logo"><i>L</i> Luluzices CRM</div>
         ${ABAS.map(([k, ic, n]) => `<button class="nav" data-aba="${k}"><span class="ic">${ic}</span>${n}</button>`).join('')}
-        <div class="rodape"><a href="https://lojaluluzices.com.br/index%20(1).html" class="btn pequeno" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px">← Voltar para a Gestão</a>${esc(state.user.email)}<br><button class="btn pequeno" data-acao="sair">Sair</button></div></aside>
+        <div class="rodape">${esc(state.user.email)}<br><button class="btn pequeno" data-acao="sair">Sair</button></div></aside>
       <main class="main" id="conteudo"></main></div><div id="gaveta-area"></div><div id="revisao-area"></div><div class="toasts" id="toasts"></div>`;
   }
   function marcarNav() { document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('ativo', n.dataset.aba === state.aba)); }
