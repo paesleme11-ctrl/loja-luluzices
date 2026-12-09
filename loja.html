@@ -1321,7 +1321,7 @@ function vendasFakePara(id) {
 }
 
 // ── Carregar produtos do Firestore ────────────────────────────────────────────
-const CACHE_KEY = 'luconv_loja_v1';
+const CACHE_KEY = 'luconv_loja_v2';
 let ultimoRawLoja = '';
 let primeiraAplicacao = true;
 
@@ -1395,6 +1395,10 @@ async function carregarProdutos() {
     const temasLista = ts.docs.map(d => ({ id:d.id, nome:d.data().nome, ativo:d.data().ativo !== false }));
     const prodLista = ps.docs.map(d => { const x = d.data(); delete x.criadoEm; delete x.atualizadoEm; return { ...x, id:d.id }; })
       .sort((p, q) => String(p.nome || '').localeCompare(String(q.nome || '')));
+    // Fotos: caminho absoluto no GitHub Pages, para funcionar mesmo se a página estiver em outra pasta
+    const BASE_IMG = 'https://paesleme11-ctrl.github.io/loja-luluzices/lu-conviteira/';
+    const absImg = u => (u && !/^(https?:|data:|blob:)/i.test(u)) ? BASE_IMG + String(u).replace(/^\/+/, '') : u;
+    prodLista.forEach(x => { x.foto = absImg(x.foto); x.fotos = (x.fotos || []).map(absImg); });
     const raw = {
       temas:    JSON.stringify(temasLista),
       banners:  '[]',
