@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lu Conviteira · Convites digitais</title>
+<meta name="description" content="Convites digitais personalizados para aniversários, chás e celebrações. Veja o modelo funcionando e peça pelo WhatsApp.">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>
+:root{--blush:#F8DCDD;--rose:#E3A5A6;--rose-d:#C77F81;--choc:#5B2E22;--cream:#FFF8F4;--gold:#C9A24D;--line:#EBD3CF}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--choc);font:15px/1.5 'Nunito Sans',system-ui,sans-serif}
+h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:600;margin:0}
+button,input{font:inherit;color:inherit}
+input{width:100%;padding:10px 14px;border:1.5px solid var(--line);border-radius:999px;background:#fff}
+input:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--rose-d);outline-offset:2px}
+.btn{border:0;border-radius:999px;padding:10px 16px;font-weight:700;cursor:pointer;background:var(--rose);color:var(--choc);text-decoration:none;text-align:center;display:inline-block}
+.btn:hover{background:var(--rose-d);color:#fff}
+.btn.sec{background:#fff;border:1.5px solid var(--line)}
+.btn.sec:hover{background:var(--blush);color:var(--choc)}
+header{position:sticky;top:0;z-index:20;background:var(--blush);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:12px}
+header h1{font-size:20px;white-space:nowrap}
+header .busca{flex:1}
+#bCart{position:relative;flex:none}
+#cnt{position:absolute;top:-6px;right:-6px;background:var(--choc);color:var(--cream);border-radius:999px;font-size:11px;min-width:20px;height:20px;display:grid;place-items:center;padding:0 5px}
+.hero{padding:22px 16px 6px;max-width:1100px;margin:0 auto}
+.hero h2{font-size:26px}
+.hero p{margin:4px 0 0;opacity:.8}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 16px;max-width:1100px;margin:0 auto;scrollbar-width:none}
+.chips button{flex:none;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer}
+.chips button.on{background:var(--choc);border-color:var(--choc);color:var(--cream)}
+main{max-width:1100px;margin:0 auto;padding:0 16px 80px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:980px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.card .img{aspect-ratio:1/1;background:var(--blush);display:grid;place-items:center;font-size:13px}
+.card img{width:100%;height:100%;object-fit:cover;display:block}
+.card .body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card .nome{font-weight:700;line-height:1.25}
+.card .cat{font-size:12px;opacity:.7}
+.card .preco{font-family:'Fraunces',serif;font-size:18px;margin-top:auto}
+.card .acoes{display:grid;gap:6px;margin-top:4px}
+.card .btn{padding:8px 10px;font-size:14px}
+.vazio{padding:40px 16px;text-align:center;opacity:.8}
+#fundo{position:fixed;inset:0;background:rgba(91,46,34,.45);z-index:30}
+#gaveta{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--cream);z-index:31;display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.15)}
+#gaveta .topo{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:var(--blush)}
+#gaveta .meio{flex:1;overflow:auto;padding:12px 16px}
+#gaveta .pe{padding:14px 16px;border-top:1px solid var(--line);display:grid;gap:8px}
+.li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.li img,.li .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--blush);flex:none}
+.li .t{flex:1;min-width:0;font-weight:700}
+.li .t small{display:block;font-weight:400;opacity:.75}
+.qtd{display:flex;align-items:center;gap:6px}
+.qtd button{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line);background:#fff;cursor:pointer;font-weight:700}
+.tot{display:flex;justify-content:space-between;font-weight:700;font-size:17px}
+.hide{display:none!important}
+#msg{color:#B3392F;font-size:13px;min-height:16px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--choc);color:var(--cream);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lu Conviteira</h1>
+  <input class="busca" id="busca" type="search" placeholder="Buscar convite" aria-label="Buscar convite">
+  <button class="btn sec" id="bCart" aria-label="Abrir carrinho">Carrinho<span id="cnt" class="hide">0</span></button>
+</header>
+
+<section class="hero">
+  <h2>Convites digitais para celebrar</h2>
+  <p>Toque em Ver o modelo para testar o convite funcionando. Gostou? Adicione e finalize pelo WhatsApp.</p>
+</section>
+<nav class="chips" id="chips" aria-label="Categorias"></nav>
+<main><div class="grid" id="grid"></div><div class="vazio" id="vazio">Carregando convites...</div></main>
+
+<div id="fundo" class="hide"></div>
+<aside id="gaveta" class="hide" aria-label="Carrinho">
+  <div class="topo"><h3>Seu pedido</h3><button class="btn sec" id="fecha">Fechar</button></div>
+  <div class="meio" id="itens"></div>
+  <div class="pe" id="pe">
+    <div class="tot"><span>Total</span><span id="total">R$ 0,00</span></div>
+    <input id="cNome" placeholder="Seu nome" autocomplete="name">
+    <input id="cZap" type="tel" placeholder="Seu WhatsApp com DDD" autocomplete="tel">
+    <div id="msg" role="alert"></div>
+    <button class="btn" id="enviar">Enviar pedido pelo WhatsApp</button>
+  </div>
+</aside>
+<div id="toast" role="status"></div>
+
+<script>
+const firebaseConfig={apiKey:"AIzaSyDGhD5qSdgpM-hSIcaBvd2n1BiyvrmBNhs",authDomain:"meus-convites.firebaseapp.com",projectId:"meus-convites",storageBucket:"meus-convites.firebasestorage.app",messagingSenderId:"596190887565",appId:"1:596190887565:web:cd4686df042658e1022cc4"};
+const WHATS="5521920500811";
+firebase.initializeApp(firebaseConfig);
+const db=firebase.firestore();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const BRL=n=>Number(n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+let produtos=[],cat="Todos",cart=[];
+try{cart=JSON.parse(localStorage.getItem("lc_cart")||"[]")}catch(e){}
+const salva=()=>{try{localStorage.setItem("lc_cart",JSON.stringify(cart))}catch(e){}};
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2200)}
+
+async function carregar(){
+  try{
+    const [ps,ts]=await Promise.all([db.collection("produtos").get(),db.collection("temas").get()]);
+    const off=new Set(ts.docs.filter(d=>d.data().ativo===false).map(d=>d.id));
+    produtos=ps.docs.map(d=>({id:d.id,...d.data()})).filter(p=>p.ativo!==false&&!off.has(p.temaId)).sort((a,b)=>(a.nome||"").localeCompare(b.nome||""));
+    renderChips();render();
+  }catch(e){$("#vazio").textContent="Não foi possível carregar os convites agora. Atualize a página em instantes."}
+}
+function renderChips(){
+  const cats=["Todos",...new Set(produtos.map(p=>p.categoria).filter(Boolean))];
+  $("#chips").innerHTML=cats.map(c=>`<button class="${c===cat?"on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
+}
+$("#chips").onclick=e=>{const b=e.target.closest("button");if(!b)return;cat=b.dataset.c;renderChips();render()};
+$("#busca").oninput=render;
+
+function render(){
+  const q=$("#busca").value.trim().toLowerCase();
+  const l=produtos.filter(p=>(cat==="Todos"||p.categoria===cat)&&(!q||[p.nome,p.categoria,p.temaNome,p.descricao].join(" ").toLowerCase().includes(q)));
+  $("#grid").innerHTML=l.map(p=>`
+    <article class="card">
+      <div class="img">${p.foto?`<img src="${esc(p.foto)}" alt="${esc(p.nome)}" loading="lazy">`:"Sem foto"}</div>
+      <div class="body">
+        <div class="cat">${esc(p.categoria||"")}${p.temaNome?" · "+esc(p.temaNome):""}</div>
+        <div class="nome">${esc(p.nome)}</div>
+        <div class="preco">${p.sobConsulta?"Sob consulta":BRL(p.preco)}</div>
+        <div class="acoes">
+          ${p.linkModelo?`<a class="btn sec" href="${esc(p.linkModelo)}" target="_blank" rel="noopener">Ver o modelo</a>`:""}
+          <button class="btn" data-id="${p.id}">${p.sobConsulta?"Pedir orçamento":"Adicionar ao pedido"}</button>
+        </div>
+      </div>
+    </article>`).join("");
+  $("#vazio").textContent=l.length?"":(produtos.length?"Nenhum convite encontrado com essa busca.":"Em breve novos convites por aqui.");
+  $("#vazio").classList.toggle("hide",!!l.length);
+}
+$("#grid").onclick=e=>{
+  const b=e.target.closest("button[data-id]");if(!b)return;
+  const p=produtos.find(x=>x.id===b.dataset.id);if(!p)return;
+  const i=cart.find(x=>x.id===p.id);
+  if(i)i.qtd++;else cart.push({id:p.id,nome:p.nome,preco:p.sobConsulta?0:Number(p.preco)||0,consulta:!!p.sobConsulta,foto:p.foto||"",qtd:1});
+  salva();pintaCart();toast("Adicionado ao pedido");
+};
+
+function pintaCart(){
+  const n=cart.reduce((s,i)=>s+i.qtd,0);
+  $("#cnt").textContent=n;$("#cnt").classList.toggle("hide",!n);
+  $("#itens").innerHTML=cart.length?cart.map(i=>`
+    <div class="li">${i.foto?`<img src="${esc(i.foto)}" alt="">`:`<div class="ph"></div>`}
+      <div class="t">${esc(i.nome)}<small>${i.consulta?"Sob consulta":BRL(i.preco)}</small></div>
+      <div class="qtd"><button data-a="-" data-id="${i.id}" aria-label="Diminuir">−</button><span>${i.qtd}</span><button data-a="+" data-id="${i.id}" aria-label="Aumentar">+</button></div>
+    </div>`).join(""):`<div class="vazio">Seu pedido está vazio. Adicione um convite para começar.</div>`;
+  $("#total").textContent=BRL(cart.reduce((s,i)=>s+i.preco*i.qtd,0));
+  $("#pe").classList.toggle("hide",!cart.length);
+}
+$("#itens").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const i=cart.find(x=>x.id===b.dataset.id);if(!i)return;
+  i.qtd+=b.dataset.a==="+"?1:-1;
+  if(i.qtd<=0)cart=cart.filter(x=>x!==i);
+  salva();pintaCart();
+};
+const abre=v=>{$("#fundo").classList.toggle("hide",!v);$("#gaveta").classList.toggle("hide",!v)};
+$("#bCart").onclick=()=>abre(true);$("#fecha").onclick=()=>abre(false);$("#fundo").onclick=()=>abre(false);
+document.onkeydown=e=>{if(e.key==="Escape")abre(false)};
+
+$("#enviar").onclick=async()=>{
+  const nome=$("#cNome").value.trim(),zap=$("#cZap").value.replace(/\D/g,"");
+  if(!nome||zap.length<10){$("#msg").textContent="Preencha seu nome e seu WhatsApp com DDD.";return}
+  $("#msg").textContent="";
+  const total=cart.reduce((s,i)=>s+i.preco*i.qtd,0);
+  const itens=cart.map(i=>({nome:i.nome,qtd:i.qtd,preco:i.preco,consulta:i.consulta}));
+  const btn=$("#enviar");btn.disabled=true;
+  try{await db.collection("pedidos_pendentes").add({nome,whatsapp:zap,itens,total,status:"novo",origem:"loja-lu-conviteira",criadoEm:firebase.firestore.FieldValue.serverTimestamp()})}catch(e){}
+  const linhas=cart.map(i=>`• ${i.nome} (x${i.qtd}) - ${i.consulta?"sob consulta":BRL(i.preco*i.qtd)}`).join("\n");
+  const txt=`Olá! Quero fazer um pedido na Lu Conviteira.\n\n${linhas}\n\nTotal: ${BRL(total)}\nNome: ${nome}`;
+  window.open(`https://wa.me/${WHATS}?text=${encodeURIComponent(txt)}`,"_blank");
+  cart=[];salva();pintaCart();abre(false);btn.disabled=false;
+};
+
+pintaCart();carregar();
+</script>
+</body>
+</html>
