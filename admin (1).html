@@ -131,6 +131,8 @@ const firebaseConfig={apiKey:"AIzaSyDGhD5qSdgpM-hSIcaBvd2n1BiyvrmBNhs",authDomai
 const ADMIN_EMAIL="paesleme11@gmail.com";
 const GH={owner:"paesleme11-ctrl",repo:"loja-luluzices",branch:"main",dir:"lu-conviteira"}; // pasta da loja dentro do repositório
 const WHATS_LOJA="5521920500811";
+const BASE_IMG=`https://${GH.owner}.github.io/${GH.repo}/${GH.dir}/`;
+const absImg=u=>(u&&!/^(https?:|data:|blob:)/i.test(u))?BASE_IMG+String(u).replace(/^\/+/,""):u;
 
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(), db=firebase.firestore();
@@ -185,7 +187,7 @@ function renderProdutos(){
   const l=produtos.filter(p=>!q||[p.nome,p.categoria,p.temaNome].join(" ").toLowerCase().includes(q));
   $("#listaProd").innerHTML=l.length?l.map(p=>`
     <div class="item ${p.ativo===false?"off":""}">
-      ${p.foto?`<img class="thumb" src="${esc(p.foto)}" alt="" loading="lazy">`:`<div class="thumb">sem foto</div>`}
+      ${p.foto?`<img class="thumb" src="${esc(absImg(p.foto))}" alt="" loading="lazy">`:`<div class="thumb">sem foto</div>`}
       <div class="info"><div class="nome">${esc(p.nome)}</div>
       <div class="sub">${esc(p.categoria||"Sem categoria")}${p.temaNome?" · "+esc(p.temaNome):""} · ${p.sobConsulta?"Sob consulta":BRL(p.preco)}${p.linkModelo?"":" · sem link do modelo"}</div></div>
       <div class="acoes">
@@ -213,7 +215,7 @@ function abrirProduto(p){
   $("#pPreco").value=p?.preco??"";$("#pLink").value=p?.linkModelo||"";$("#pDesc").value=p?.descricao||"";
   $("#pConsulta").checked=!!p?.sobConsulta;$("#pAtivo").checked=p?p.ativo!==false:true;
   $("#pFoto").value="";$("#pErr").textContent="";
-  prever(fotoAtual);$("#dProd").showModal();
+  prever(absImg(fotoAtual));$("#dProd").showModal();
 }
 function prever(src){const i=$("#pPrev");if(src){i.src=src;i.classList.remove("hide")}else i.classList.add("hide")}
 $("#pFoto").onchange=e=>{arquivoNovo=e.target.files[0]||null;if(arquivoNovo)prever(URL.createObjectURL(arquivoNovo))};
@@ -284,14 +286,15 @@ $("#listaTemas").onclick=async e=>{
 
 // ───── PEDIDOS ─────
 function renderPedidos(l){
-  l.sort((a,b)=>(b.criadoEm?.seconds||0)-(a.criadoEm?.seconds||0));
+  const ts=x=>x?.seconds?x.seconds*1000:(x?Date.parse(x)||0:0);
+  l.sort((a,b)=>ts(b.criadoEm)-ts(a.criadoEm));
   $("#listaPed").innerHTML=l.length?l.map(p=>{
     const itens=(p.itens||p.items||[]).map(i=>esc(i.nome||i.produto||"")).filter(Boolean).join(", ");
     const nome=p.nome||p.nomeComprador||p.comprador||"Cliente";
     const tel=String(p.whatsapp||"").replace(/\D/g,"");
-    const quando=p.criadoEm?.seconds?new Date(p.criadoEm.seconds*1000).toLocaleString("pt-BR"):"";
+    const quando=ts(p.criadoEm)?new Date(ts(p.criadoEm)).toLocaleString("pt-BR"):"";
     return `<div class="item"><div class="info"><div class="nome">${esc(nome)} <span class="tag ${p.status==="confirmado"?"ok":""}">${p.status==="confirmado"?"Confirmado":"Novo"}</span></div>
-    <div class="sub">${itens||"Sem itens"}${p.total?" · "+BRL(p.total):""}${quando?" · "+quando:""}</div></div>
+    <div class="sub">${itens||"Sem itens"}${(p.valorTotal||p.total)?" · "+BRL(p.valorTotal||p.total):""}${quando?" · "+quando:""}</div></div>
     <div class="acoes">${tel?`<a class="btn sec sm" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${tel.startsWith("55")?tel:"55"+tel}">WhatsApp</a>`:""}
     ${p.status==="confirmado"?"":`<button class="btn sm" data-a="ok" data-id="${p.id}">Confirmar</button>`}
     <button class="btn bad sm" data-a="del" data-id="${p.id}">Excluir</button></div></div>`}).join(""):`<div class="vazio">Nenhum pedido pendente. Os pedidos feitos no site aparecem aqui.</div>`;
