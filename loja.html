@@ -12,6 +12,7 @@
 <!-- Firebase (apenas leitura de produtos + chamada das Cloud Functions) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 
 <style>
   /* ============================================================
@@ -1048,6 +1049,7 @@ const firebaseConfig = {
 
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
+const auth = firebase.auth();
 
 // ── Emojis por categoria (usado como "thumbnail" visual dos produtos) ────────
 const EMOJI_CATEGORIA = {
@@ -1230,7 +1232,13 @@ let adicionaisGlobaisSelecionados = new Set();
 let adicionalGlobalEmDetalhe = null;
 let tipoDetalheOferta = 'extra';
 let temasSite = [];
-let modelosSite = [];
+let modelosSite = [
+  { id:'interativo-tradicional', nome:'Interativo Tradicional', preco:30, descricao:'Convite digital com as informações do evento e links interativos para os convidados.', promoAtiva:false, promoPreco:0, promoConfigurada:false },
+  { id:'interativo-animado', nome:'Interativo Animado', preco:40, descricao:'Convite digital com elementos animados, informações do evento e links interativos.', promoAtiva:false, promoPreco:0, promoConfigurada:false },
+  { id:'infinito', nome:'Infinito', preco:50, descricao:'Convite digital personalizado com as informações e links do evento.', promoAtiva:false, promoPreco:0, promoConfigurada:false },
+  { id:'cinematografico', nome:'Cinematográfico', preco:70, descricao:'Convite digital em vídeo com composição visual cinematográfica e informações do evento.', promoAtiva:false, promoPreco:0, promoConfigurada:false },
+  { id:'em-video', nome:'Em Vídeo', preco:70, descricao:'Convite digital em vídeo com as informações personalizadas do evento.', promoAtiva:false, promoPreco:0, promoConfigurada:false },
+];
 let modelosSiteSalvos = false;
 let conflitoPromocoesModelos = [];
 let migracaoNormalizacaoAtual = null;
@@ -1321,7 +1329,7 @@ function vendasFakePara(id) {
 }
 
 // ── Carregar produtos do Firestore ────────────────────────────────────────────
-const CACHE_KEY = 'luconv_loja_v2';
+const CACHE_KEY = 'luconv_loja_v1';
 let ultimoRawLoja = '';
 let primeiraAplicacao = true;
 
@@ -1337,6 +1345,8 @@ function otimizarImg(url, w = 500) {
 
 /** Se a versão otimizada falhar, usa o arquivo original (que sempre abre) */
 function fallbackImg(el) {
+  if (el.dataset.tentou) { el.onerror = null; return; }
+  el.dataset.tentou = '1';
   const orig = el.dataset.orig;
   if (orig && el.src !== orig) { el.src = orig; return; }
   el.onerror = null;
@@ -1391,21 +1401,21 @@ async function carregarProdutos() {
 
   // 2) Busca os dados novos, todas as leituras ao mesmo tempo
   try {
-    const [ps, ts] = await Promise.all([db.collection('produtos').get(), db.collection('temas').get()]);
-    const temasLista = ts.docs.map(d => ({ id:d.id, nome:d.data().nome, ativo:d.data().ativo !== false }));
-    const prodLista = ps.docs.map(d => { const x = d.data(); delete x.criadoEm; delete x.atualizadoEm; return { ...x, id:d.id }; })
-      .sort((p, q) => String(p.nome || '').localeCompare(String(q.nome || '')));
-    // Fotos: caminho absoluto no GitHub Pages, para funcionar mesmo se a página estiver em outra pasta
-    const BASE_IMG = 'https://paesleme11-ctrl.github.io/loja-luluzices/lu-conviteira/';
-    const absImg = u => (u && !/^(https?:|data:|blob:)/i.test(u)) ? BASE_IMG + String(u).replace(/^\/+/, '') : u;
-    prodLista.forEach(x => { x.foto = absImg(x.foto); x.fotos = (x.fotos || []).map(absImg); });
+    const cfg = db.collection('config');
+    const [t, b, p, m] = await Promise.all([
+      cfg.doc('temasSite').get(),
+      cfg.doc('bannersSite').get(),
+      cfg.doc('produtosSite').get(),
+      cfg.doc('modelosSite').get(),
+    ]);
+    const pd = p.exists ? (p.data() || {}) : {};
     const raw = {
-      temas:    JSON.stringify(temasLista),
-      banners:  '[]',
-      produtos: JSON.stringify(prodLista),
-      cross:    null,
-      adicionais: [],
-      modelos:  '[]',
+      temas:    t.exists ? (t.data().data || '[]') : '[]',
+      banners:  b.exists ? (b.data().data || '[]') : '[]',
+      produtos: pd.data || '[]',
+      cross:    pd.crossSellGlobal || null,
+      adicionais: pd.adicionaisGlobais || [],
+      modelos:  m.exists ? (m.data().data || null) : null,
     };
     const novo = JSON.stringify(raw);
     if (novo !== ultimoRawLoja || primeiraAplicacao) {   // só re-renderiza se algo mudou
@@ -2491,7 +2501,7 @@ async function finalizarPedido(meioPagamento) {
 
   const mensagem = mensagemLinhas.join('\n');
 
-  // Número de WhatsApp da Luluzices que recebe os pedidos
+  // Número de WhatsApp da Lu Conviteira que recebe os pedidos
   const numeroLuluzices = '5521920500811';
   const linkWhats = `https://wa.me/${numeroLuluzices}?text=${encodeURIComponent(mensagem)}`;
 
@@ -2544,18 +2554,837 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { fecharCarrinho(); fecharCheckout(); }
 });
 </script>
+<!-- ═══════════ PAINEL ADMIN OCULTO ═══════════ -->
+<div id="adminOverlay" style="display:none;position:fixed;inset:0;background:#FFF8F5;z-index:9999;overflow-y:auto;">
+  <div id="adminLoginBox" style="max-width:360px;margin:80px auto;padding:32px;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.12);text-align:center;">
+    <div style="font-size:32px;margin-bottom:8px;">🔒</div>
+    <h2 style="font-family:'DM Serif Display',serif;font-size:20px;margin-bottom:16px;">Painel Admin</h2>
+    <input type="email" id="adminEmailInput" placeholder="E-mail" style="width:100%;padding:11px;border:1.5px solid #F0D6D3;border-radius:9px;font-size:15px;margin-bottom:10px;" onkeydown="if(event.key==='Enter')document.getElementById('adminSenhaInput').focus()">
+    <input type="password" id="adminSenhaInput" placeholder="Senha" style="width:100%;padding:11px;border:1.5px solid #F0D6D3;border-radius:9px;font-size:15px;margin-bottom:12px;" onkeydown="if(event.key==='Enter')verificarSenhaAdmin()">
+    <button onclick="verificarSenhaAdmin()" style="width:100%;padding:12px;background:#D2737F;color:#fff;border:none;border-radius:9px;font-weight:700;font-size:14px;cursor:pointer;">Entrar</button>
+    <p id="adminSenhaErro" style="display:none;color:#e84040;font-size:12px;margin-top:10px;">E-mail ou senha incorretos.</p>
+  </div>
+
+  <div id="adminPainel" style="display:none;max-width:960px;margin:0 auto;padding:24px 16px 60px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
+      <h1 style="font-family:'DM Serif Display',serif;font-size:22px;">🎀 Painel Admin — Lu Conviteira</h1>
+      <button onclick="fecharAdmin()" style="background:#5B2E22;color:#fff;border:none;padding:9px 16px;border-radius:100px;font-size:12.5px;font-weight:600;cursor:pointer;">✕ Fechar</button>
+    </div>
+
+    <div style="display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap;border-bottom:1.5px solid #F0D6D3;">
+      <div class="admin-tab active" data-atab="produtos" onclick="adminGoTab('produtos')">🛍️ Produtos</div>
+      <div class="admin-tab" data-atab="modelos" onclick="adminGoTab('modelos')">🎞️ Modelos</div>
+      <div class="admin-tab" data-atab="temas" onclick="adminGoTab('temas')">🎨 Temas</div>
+      <div class="admin-tab" data-atab="banners" onclick="adminGoTab('banners')">📣 Banners</div>
+      <div class="admin-tab" data-atab="cores" onclick="adminGoTab('cores')">🌈 Cores</div>
+      <div class="admin-tab" data-atab="logo" onclick="adminGoTab('logo')">🖼️ Logo</div>
+      <div class="admin-tab" data-atab="ofertas" onclick="adminGoTab('ofertas')">🎁 Ofertas globais</div>
+    <div class="admin-tab" data-atab="pedidos" onclick="adminGoTab('pedidos')">📦 Pedidos</div>
+    </div>
+
+    <!-- PRODUTOS -->
+    <div class="admin-subpage" id="atab-pedidos">
+      <div id="adminPedidosLista" style="display:grid;gap:10px;"></div>
+    </div>
+    <div class="admin-subpage active" id="atab-produtos">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+        <p style="font-size:12.5px;color:#AE8F86;">Fotos (galeria), tema, promoção, adicionais e cross-sell.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="admin-btn-ghost" onclick="adminBaixarModeloCSV()">⬇ Baixar modelo CSV</button>
+          <button class="admin-btn-ghost" onclick="document.getElementById('adminCsvInput').click()">📤 Importar CSV</button>
+          <input type="file" id="adminCsvInput" accept=".csv" style="display:none;" onchange="adminImportarCSV(event)">
+          <button class="admin-btn-primary" onclick="adminNovoProduto()">+ Novo Produto</button>
+        </div>
+      </div>
+      <div id="adminCsvStatus" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:9px;font-size:12.5px;"></div>
+      <div id="adminBarraMassa" style="display:none;align-items:center;justify-content:space-between;gap:10px;background:#5B2E22;color:#fff;padding:10px 16px;border-radius:9px;margin-bottom:12px;">
+        <span id="adminBarraMassaTexto" style="font-size:12.5px;font-weight:600;">0 produtos selecionados</span>
+        <div style="display:flex;gap:8px;">
+          <button onclick="adminLimparSelecaoMassa()" style="background:rgba(255,255,255,0.15);color:#fff;border:none;padding:7px 12px;border-radius:7px;font-size:11.5px;cursor:pointer;">Cancelar</button>
+          <button onclick="adminExcluirSelecionadosMassa()" style="background:#e84040;color:#fff;border:none;padding:7px 12px;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer;">🗑 Excluir selecionados</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+        <input type="text" id="adminBuscaProduto" placeholder="🔍 Buscar por nome ou tema..." oninput="adminRenderProdutos()" style="flex:2;min-width:200px;padding:9px 12px;border:1.5px solid #F0D6D3;border-radius:9px;font-size:13px;">
+        <select id="adminFiltroCategoria" onchange="adminRenderProdutos()" style="flex:1;min-width:150px;padding:9px 12px;border:1.5px solid #F0D6D3;border-radius:9px;font-size:13px;">
+          <option value="">Todas as categorias</option>
+        </select>
+        <select id="adminFiltroStatus" onchange="adminRenderProdutos()" style="flex:1;min-width:150px;padding:9px 12px;border:1.5px solid #F0D6D3;border-radius:9px;font-size:13px;">
+          <option value="">Todos os status</option>
+          <option value="ativos">Só ativos</option>
+          <option value="inativos">Só inativos</option>
+        </select>
+      </div>
+      <div id="adminProdutosGrid" class="admin-grid"></div>
+    </div>
+
+    <div class="admin-subpage" id="atab-modelos">
+      <div style="max-width:760px;background:#fff;padding:20px;border:1px solid #F0D6D3;border-radius:12px;margin-bottom:16px;">
+        <h3 style="font-size:18px;margin-bottom:6px;">Configuração central dos modelos</h3>
+        <p style="font-size:12.5px;color:#AE8F86;margin-bottom:16px;">Preço, descrição e promoção definidos aqui são aplicados a todos os produtos vinculados ao modelo. As descrições iniciais são provisórias e editáveis.</p>
+        <div id="adminModelosLista"></div>
+        <button class="admin-btn-primary" onclick="adminSalvarModelos()">Salvar modelos</button>
+        <div id="adminModelosAviso" style="font-size:12px;color:#9a6a00;margin-top:12px;"></div>
+      </div>
+      <div style="max-width:760px;background:#fff;padding:20px;border:1px solid #F0D6D3;border-radius:12px;">
+        <h3 style="font-size:17px;margin-bottom:6px;">Normalização dos produtos existentes</h3>
+        <p style="font-size:12.5px;color:#AE8F86;margin-bottom:12px;">A prévia separa produtos identificados com segurança dos que precisam de revisão. A aplicação baixa uma cópia de segurança antes de gravar.</p>
+        <button class="admin-btn-ghost" onclick="adminPreverNormalizacao()">Gerar prévia</button>
+        <button class="admin-btn-primary" id="btnAplicarNormalizacao" onclick="adminAplicarNormalizacao()" disabled>Aplicar itens seguros</button>
+        <div id="adminNormalizacaoResumo" style="font-size:12px;margin-top:12px;white-space:pre-line;"></div>
+      </div>
+    </div>
+
+    <div class="admin-subpage" id="atab-ofertas">
+      <div style="max-width:680px;background:#fff;padding:20px;border:1px solid #F0D6D3;border-radius:12px;">
+        <h3 style="font-size:18px;margin-bottom:6px;">Ofertas exibidas ao adicionar ao carrinho</h3>
+        <p style="font-size:12.5px;color:#AE8F86;margin-bottom:18px;">Estas opções aparecem para todos os produtos depois que o cliente clica em “Adicionar ao carrinho”.</p>
+        <div class="admin-field"><label>Cross-sell global (uma oferta com desconto)</label>
+          <select id="aCrossSellGlobal" onchange="adminRenderModelosAceitosCrossSell()"><option value="">Nenhum produto selecionado</option></select>
+        </div>
+        <div class="admin-field" id="crossSellModelosWrap" style="display:none;">
+          <label>Modelos que liberam esta oferta</label>
+          <div id="crossSellModelosLista" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;"></div>
+          <small style="color:#AE8F86;">O desconto ativa quando o produto da oferta estiver no carrinho com um convite de pelo menos um destes modelos. Isso também vale se o cliente adicionar o produto diretamente pelo catálogo.</small>
+        </div>
+        <div class="admin-row2">
+          <div class="admin-field"><label>Tipo de desconto</label><select id="aCrossSellGlobalTipo"><option value="fixo">Valor fixo (R$)</option><option value="percentual">Percentual (%)</option></select></div>
+          <div class="admin-field"><label>Desconto</label><input type="number" id="aCrossSellGlobalValor" min="0" step="0.01" placeholder="Ex.: 10"></div>
+        </div>
+        <div class="admin-field"><label>Texto da oferta</label><input type="text" id="aCrossSellGlobalTexto" placeholder="Ex.: Aproveite esta oferta especial"></div>
+        <div class="admin-field"><label>Produtos adicionais</label>
+          <div class="adicionais-admin-seletor">
+            <input id="buscaAdicionaisGlobais" type="search" placeholder="🔍 Pesquisar produto ou tema..." oninput="adminRenderSeletorAdicionais()">
+            <div id="adicionaisGlobaisSelecionados" class="adicionais-admin-selecionados"></div>
+            <div id="listaAdicionaisGlobais" class="adicionais-admin-lista"></div>
+            <small style="display:block;color:#AE8F86;margin-top:8px;">Os produtos marcados aparecerão como opções para o cliente.</small>
+          </div>
+        </div>
+        <button class="admin-btn-primary" onclick="adminSalvarOfertasGlobais()">Salvar ofertas globais</button>
+      </div>
+    </div>
+
+    <!-- TEMAS -->
+    <div class="admin-subpage" id="atab-temas">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+        <p style="font-size:12.5px;color:#AE8F86;">Cadastre temas (ex: Bluey, Jardim Encantado, Toy Story) para organizar produtos e ativar cross-sell automático.</p>
+        <button class="admin-btn-primary" onclick="adminNovoTema()">+ Novo Tema</button>
+      </div>
+      <div style="margin-bottom:14px;max-width:420px;"><input id="adminBuscaTema" type="search" placeholder="🔍 Pesquisar tema..." oninput="adminRenderTemas()" style="width:100%;padding:10px 12px;border:1.5px solid #F0D6D3;border-radius:9px;font-size:13px;"></div>
+      <div id="adminTemasGrid" class="admin-grid"></div>
+    </div>
+
+    <!-- BANNERS -->
+    <div class="admin-subpage" id="atab-banners">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+        <p style="font-size:12.5px;color:#AE8F86;">Slides do carrossel — textos opcionais; escolha uma ação e destino.</p>
+        <button class="admin-btn-primary" onclick="adminNovoBanner()">+ Novo Banner</button>
+      </div>
+      <div id="adminBannersGrid" class="admin-grid"></div>
+    </div>
+
+    <!-- CORES -->
+    <div class="admin-subpage" id="atab-cores">
+      <div class="admin-card" style="max-width:480px;">
+        <div class="admin-cor-row"><span>Cor Principal</span><input type="color" id="acorPrincipal" value="#D2737F" onchange="adminSalvarCores()"></div>
+        <div class="admin-cor-row"><span>Cor de Fundo</span><input type="color" id="acorFundo" value="#FFF8F5" onchange="adminSalvarCores()"></div>
+        <div class="admin-cor-row"><span>Cor dos Cards</span><input type="color" id="acorCard" value="#ffffff" onchange="adminSalvarCores()"></div>
+        <div class="admin-cor-row"><span>Cor do Texto</span><input type="color" id="acorTexto" value="#5B2E22" onchange="adminSalvarCores()"></div>
+        <div class="admin-cor-row" style="border-bottom:none;"><span>Texto Secundário</span><input type="color" id="acorTextoMuted" value="#AE8F86" onchange="adminSalvarCores()"></div>
+      </div>
+    </div>
+
+    <!-- LOGO -->
+    <div class="admin-subpage" id="atab-logo">
+      <div class="admin-card" style="max-width:420px;">
+        <div id="adminLogoPreview" style="height:70px;display:flex;align-items:center;justify-content:center;background:#FFF8F5;border-radius:9px;margin-bottom:12px;overflow:hidden;">
+          <span style="color:#AE8F86;font-size:12px;">Sem logo</span>
+        </div>
+        <input type="hidden" id="alogoUrl">
+        <input type="file" id="alogoArquivo" accept="image/*" onchange="adminPreviewLogo()" style="width:100%;margin-bottom:8px;">
+        <div id="alogoUploadStatus" style="font-size:11px;color:#AE8F86;margin-bottom:8px;"></div>
+        <button class="admin-btn-ghost" id="btnUploadLogo" onclick="adminEnviarLogo()" style="width:100%;margin-bottom:8px;">📤 Enviar imagem da logo</button>
+        <button class="admin-btn-primary" onclick="adminSalvarLogo()" style="width:100%;">Salvar Logo</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PRODUTO (admin) -->
+<div id="adminModalProduto" class="admin-modal-overlay">
+  <div class="admin-modal">
+    <div class="admin-modal-header"><span id="adminModalProdutoTitle">Novo Produto</span><button onclick="adminFecharModal('adminModalProduto')">✕</button></div>
+    <div class="admin-modal-body">
+      <div class="admin-field">
+        <label>Fotos e Vídeos (galeria)</label>
+        <div id="adminFotosGaleria" class="admin-fotos-galeria"></div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <input type="text" id="aFotoNovaUrl" placeholder="Link da imagem ou vídeo .mp4" style="flex:1;">
+          <button type="button" class="admin-btn-ghost" onclick="adminAdicionarFoto()">+ Add</button>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+          <input type="file" id="aFotoNovaArquivo" accept="image/*,video/*" multiple style="flex:1;min-width:200px;">
+          <button type="button" class="admin-btn-primary" id="btnUploadFotoProduto" onclick="adminEnviarFotoProduto()">📤 Enviar mídias</button>
+        </div>
+        <div id="aFotoUploadStatus" style="font-size:11px;color:#AE8F86;margin-top:5px;"></div>
+        <div id="adminFotosContador" style="font-size:11px;color:#AE8F86;margin-top:4px;"></div>
+        <p style="font-size:11px;color:#AE8F86;margin-top:5px;">Selecione até 5 arquivos por vez. A galeria aceita no máximo 5 mídias; use as setas para reordenar. Links de vídeo também continuam aceitos.</p>
+      </div>
+      <div class="admin-row2">
+        <div class="admin-field" style="position:relative;">
+          <label>Tema</label>
+          <input type="text" id="aTemaInput" placeholder="Buscar tema..." autocomplete="off" oninput="adminOnTemaInput()" onfocus="adminOnTemaInput()" onblur="setTimeout(adminFecharTemaSugestoes,150)">
+          <input type="hidden" id="aTemaId">
+          <div id="adminTemaSugestoes" class="admin-sugestoes"></div>
+        </div>
+        <div class="admin-field">
+          <label>Categoria</label>
+          <select id="aCategoria">
+            <option value="Aniversário">Aniversário</option>
+            <option value="Casamento">Casamento</option>
+            <option value="Debutante">Debutante</option>
+            <option value="Infantil">Infantil</option>
+            <option value="Chá de Bebê">Chá de Bebê</option>
+            <option value="Formatura">Formatura</option>
+          </select>
+        </div>
+      </div>
+      <div class="admin-field"><label>Modelo de convite</label><select id="aModelo" onchange="adminAtualizarCamposModelo()"><option value="">Produto sem modelo central</option></select></div>
+      <div class="admin-field"><label>Nome do produto</label><input type="text" id="aNome" placeholder="Ex: Convite Interativo Animado"></div>
+
+      <div class="admin-check-row" id="aSobConsultaRow">
+        <label><input type="checkbox" id="aSobConsulta" onchange="adminToggleSobConsulta()"> Sem preço fixo (sob consulta via WhatsApp)</label>
+      </div>
+      <div class="admin-field" id="aPrecoGroup"><label>Preço (R$)</label><input type="number" id="aPreco" step="0.01" min="0"></div>
+
+      <div class="admin-check-row" id="aPromoCheckRow">
+        <label><input type="checkbox" id="aPromoAtiva" onchange="adminTogglePromo()"> Produto em promoção</label>
+      </div>
+      <div class="admin-row2" id="aPromoFields" style="display:none;">
+        <div class="admin-field"><label>Tipo de desconto</label>
+          <select id="aPromoTipo" onchange="adminTogglePromoTipo()">
+            <option value="percentual">Percentual (%)</option>
+            <option value="fixo">Valor fixo (R$)</option>
+          </select>
+        </div>
+        <div class="admin-field"><label id="aPromoValorLabel">Desconto (%)</label><input type="number" id="aPromoValor" step="0.01" min="0"></div>
+      </div>
+
+      <div class="admin-field"><label>Descrição</label><textarea id="aDescricao" rows="3"></textarea></div>
+        <div class="admin-field"><label>Link do modelo (abre no botão "Ver o modelo")</label><input type="url" id="aLinkModelo" placeholder="https://..."></div>
+
+      <p style="font-size:11.5px;color:#AE8F86;">As ofertas e os produtos adicionais são configurados uma única vez em “Ofertas globais”.</p>
+    </div>
+    <div class="admin-modal-footer">
+      <button class="admin-btn-ghost" onclick="adminFecharModal('adminModalProduto')">Cancelar</button>
+      <button class="admin-btn-primary" onclick="adminSalvarProduto()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: TEMA (admin) -->
+<div id="adminModalTema" class="admin-modal-overlay">
+  <div class="admin-modal" style="max-width:400px;">
+    <div class="admin-modal-header"><span id="adminModalTemaTitle">Novo Tema</span><button onclick="adminFecharModal('adminModalTema')">✕</button></div>
+    <div class="admin-modal-body">
+      <div class="admin-field"><label>Nome do tema</label><input type="text" id="atNome" placeholder="Ex: Bluey"></div>
+      <div class="admin-field"><label>Imagem do tema (opcional)</label>
+        <input type="hidden" id="atFotoUrl">
+        <input type="file" id="atFotoArquivo" accept="image/*" onchange="adminPreviewTemaFoto()">
+        <div id="atFotoPreview" style="margin-top:8px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="admin-btn-ghost" id="btnUploadTemaFoto" onclick="adminEnviarFotoTema()">📤 Enviar imagem</button>
+          <button type="button" class="admin-btn-ghost" onclick="adminRemoverFotoTema()">Remover imagem</button>
+        </div>
+        <div id="atFotoUploadStatus" style="font-size:11px;color:#AE8F86;margin-top:5px;">Sem imagem própria, a loja usa uma imagem dos convites do tema.</div>
+      </div>
+      <div class="admin-field">
+        <label>Palavras-chave relacionadas</label>
+        <input type="text" id="atPalavrasChave" placeholder="Ex: herói, marvel, ação (separe por vírgula)">
+        <p style="font-size:11px;color:#AE8F86;margin-top:5px;">Quando o cliente buscar por uma dessas palavras, esse tema aparece nos resultados — mesmo que o nome do tema seja diferente.</p>
+      </div>
+    </div>
+    <div class="admin-modal-footer">
+      <button class="admin-btn-ghost" onclick="adminFecharModal('adminModalTema')">Cancelar</button>
+      <button class="admin-btn-primary" onclick="adminSalvarTema()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: BANNER (admin) -->
+<div id="adminModalBanner" class="admin-modal-overlay">
+  <div class="admin-modal" style="max-width:420px;">
+    <div class="admin-modal-header"><span id="adminModalBannerTitle">Novo Banner</span><button onclick="adminFecharModal('adminModalBanner')">✕</button></div>
+    <div class="admin-modal-body">
+      <div class="admin-field"><label>Foto do banner</label>
+        <input type="hidden" id="abFotoUrl">
+        <input type="file" id="abFotoArquivo" accept="image/*" onchange="adminPreviewBannerFoto()">
+        <div id="abFotoPreview" style="margin-top:8px;"></div>
+        <button type="button" class="admin-btn-ghost" id="btnUploadBannerFoto" onclick="adminEnviarFotoBanner()" style="margin-top:8px;">📤 Enviar imagem do banner</button>
+        <div id="abFotoUploadStatus" style="font-size:11px;color:#AE8F86;margin-top:5px;"></div>
+      </div>
+      <div class="admin-field"><label>Tag (opcional)</label><input type="text" id="abTag" placeholder="Ex: Novidade"></div>
+      <div class="admin-field"><label>Título (opcional)</label><input type="text" id="abTitulo"></div>
+      <div class="admin-field"><label>Subtítulo (opcional)</label><input type="text" id="abSubtitulo"></div>
+      <div class="admin-row2">
+        <div class="admin-field"><label>Destino</label>
+          <select id="abTipoDestino" onchange="adminBannerDestinoChange()">
+            <option value="categoria">Categoria</option>
+            <option value="produto">Produto</option>
+            <option value="pesquisa">Pesquisa</option>
+          </select>
+        </div>
+        <div class="admin-field" id="abDestinoSelectWrap"><label id="abDestinoLabel">Categoria</label><select id="abDestino"></select></div>
+      </div>
+      <div class="admin-field" id="abPesquisaWrap" style="display:none;"><label>Termo da pesquisa</label><input type="text" id="abDestinoPesquisa" placeholder="Ex: cinematográfico"></div>
+    </div>
+    <div class="admin-modal-footer">
+      <button class="admin-btn-ghost" onclick="adminFecharModal('adminModalBanner')">Cancelar</button>
+      <button class="admin-btn-primary" onclick="adminSalvarBanner()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .admin-tab { padding:9px 16px; font-size:12.5px; font-weight:600; color:#AE8F86; cursor:pointer; border-bottom:2.5px solid transparent; margin-bottom:-1.5px; }
+  .admin-tab.active { color:#D2737F; border-bottom-color:#D2737F; }
+  .admin-subpage { display:none; }
+  .admin-subpage.active { display:block; }
+  .admin-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; }
+  .admin-card-item { background:#fff; border:1px solid #F0D6D3; border-radius:12px; overflow:hidden; position:relative; }
+  .admin-card-inativo { opacity:0.55; }
+  .admin-card-tag-inativo {
+    position:absolute; top:8px; right:8px; z-index:5;
+    background:#5B2E22; color:#fff; font-size:9px; font-weight:700;
+    padding:2px 8px; border-radius:100px; text-transform:uppercase; letter-spacing:0.4px;
+  }
+  .admin-card-checkbox { position:absolute; top:8px; left:8px; z-index:5; background:rgba(255,255,255,0.9); border-radius:6px; padding:3px; display:flex; }
+  .admin-card-checkbox input { width:16px; height:16px; cursor:pointer; margin:0; }
+  .admin-card-thumb { aspect-ratio:1/1; background:linear-gradient(135deg,#FBE3E4,#FAEDE8); display:flex; align-items:center; justify-content:center; font-size:28px; overflow:hidden; }
+  .admin-card-thumb img { width:100%; height:100%; object-fit:cover; }
+  .admin-card-info { padding:8px 10px 10px; }
+  .admin-card-nome { font-size:12px; font-weight:600; margin-bottom:2px; }
+  .admin-card-sub { font-size:10.5px; color:#AE8F86; margin-bottom:6px; }
+  .admin-card-actions { display:flex; gap:4px; flex-wrap:wrap; }
+  .admin-card-actions button { flex:1; min-width:44px; padding:5px 3px; border:1px solid #F0D6D3; background:#fff; border-radius:6px; font-size:9.5px; cursor:pointer; }
+  .admin-card { background:#fff; border-radius:14px; padding:20px; border:1px solid #F0D6D3; }
+  .admin-cor-row { display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid #F0D6D3; font-size:13px; }
+  .admin-cor-row input { width:44px; height:36px; border-radius:8px; border:1.5px solid #F0D6D3; cursor:pointer; }
+  .admin-btn-primary { background:#D2737F; color:#fff; border:none; padding:9px 16px; border-radius:9px; font-size:12.5px; font-weight:700; cursor:pointer; }
+  .admin-btn-ghost { background:transparent; border:1.5px solid #F0D6D3; color:#85594D; padding:8px 14px; border-radius:9px; font-size:12px; font-weight:600; cursor:pointer; }
+  .admin-modal-overlay { display:none; position:fixed; inset:0; background:rgba(91,46,34,0.5); z-index:10000; align-items:center; justify-content:center; padding:16px; }
+  .admin-modal-overlay.open { display:flex; }
+  .admin-modal { background:#fff; border-radius:14px; width:560px; max-width:100%; max-height:88vh; overflow-y:auto; }
+  .admin-modal-header { padding:16px 20px; border-bottom:1px solid #F0D6D3; display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:15px; }
+  .admin-modal-header button { background:none; border:none; font-size:17px; color:#AE8F86; cursor:pointer; }
+  .admin-modal-body { padding:16px 20px; }
+  .admin-modal-footer { padding:14px 20px; border-top:1px solid #F0D6D3; display:flex; justify-content:flex-end; gap:8px; }
+  .admin-field { margin-bottom:12px; }
+  .admin-field label { display:block; font-size:10.5px; font-weight:700; color:#AE8F86; text-transform:uppercase; margin-bottom:5px; }
+  .admin-field input, .admin-field select, .admin-field textarea { width:100%; padding:9px 12px; border:1.5px solid #F0D6D3; border-radius:9px; font-size:14px; font-family:'DM Sans',sans-serif; }
+  .admin-row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .admin-check-row { background:#FFF8F5; border-radius:9px; padding:10px 12px; margin-bottom:12px; font-size:12.5px; }
+  .admin-check-row input { margin-right:8px; }
+  .admin-fotos-galeria { display:flex; flex-wrap:wrap; gap:8px; }
+  .admin-foto-item { position:relative; width:72px; height:78px; border-radius:8px; overflow:hidden; border:1.5px solid #F0D6D3; background:#FFF8F5; }
+  .admin-foto-item img, .admin-foto-item video { width:100%; height:100%; object-fit:cover; }
+  .admin-foto-item button { cursor:pointer; }
+  .admin-foto-numero { position:absolute; top:3px; left:4px; background:rgba(0,0,0,.62); color:#fff; border-radius:10px; padding:1px 5px; font-size:9px; }
+  .admin-foto-item .admin-foto-remover { position:absolute; top:2px; right:2px; width:18px; height:18px; border-radius:50%; background:rgba(0,0,0,.68); color:#fff; border:0; font-size:11px; line-height:18px; padding:0; }
+  .admin-foto-controles { position:absolute; left:0; right:0; bottom:0; display:flex; background:rgba(0,0,0,.68); }
+  .admin-foto-controles button { position:static; width:50%; height:22px; border:0; border-right:1px solid rgba(255,255,255,.3); border-radius:0; background:transparent; color:#fff; font-size:14px; line-height:20px; padding:0; }
+  .admin-foto-controles button:disabled { opacity:.35; cursor:default; }
+  .adicionais-admin-seletor { border:1px solid #F0D6D3; border-radius:12px; padding:12px; background:#fff; }
+  .adicionais-admin-selecionados { display:flex; flex-wrap:wrap; gap:7px; min-height:30px; margin:8px 0 12px; }
+  .adicional-admin-chip { display:inline-flex; align-items:center; gap:7px; border:1px solid #f0c7ce; border-radius:99px; padding:5px 9px; background:#fff5f6; color:#742a3c; font-size:11px; }
+  .adicional-admin-chip button { border:0; background:transparent; color:#a63049; padding:0; font-size:14px; line-height:1; }
+  .adicionais-admin-lista { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; max-height:300px; overflow:auto; padding:2px; }
+  .adicional-admin-opcao { display:flex; align-items:center; gap:9px; text-align:left; width:100%; padding:8px; border:1px solid #F0D6D3; border-radius:10px; background:#fff; color:var(--ink); }
+  .adicional-admin-opcao.selecionado { border-color:#df7182; background:#fff5f6; box-shadow:0 0 0 1px #df7182 inset; }
+  .adicional-admin-opcao img, .adicional-admin-opcao .sem-foto { width:46px; height:46px; flex:0 0 46px; border-radius:8px; object-fit:cover; background:#FFF8F5; display:grid; place-items:center; }
+  .adicional-admin-opcao .adicional-admin-dados { min-width:0; flex:1; }
+  .adicional-admin-opcao strong { display:block; font-size:12px; line-height:1.25; }
+  .adicional-admin-opcao small { display:block; color:#AE8F86; font-size:10px; margin-top:3px; }
+  .adicional-admin-check { width:20px; height:20px; border:1px solid #d4c5c8; border-radius:6px; flex:0 0 20px; display:grid; place-items:center; color:#fff; }
+  .adicional-admin-opcao.selecionado .adicional-admin-check { background:#d94661; border-color:#d94661; }
+  .admin-foto-video-badge { position:absolute; bottom:2px; left:2px; background:rgba(0,0,0,0.65); color:#fff; font-size:9px; width:16px; height:16px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+  .admin-sugestoes { display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1.5px solid #D2737F; border-radius:9px; max-height:160px; overflow-y:auto; z-index:10; margin-top:3px; }
+  .admin-sugestoes.open { display:block; }
+  .admin-sugestoes div { padding:8px 12px; font-size:13px; cursor:pointer; }
+  .admin-sugestoes div:hover { background:#FFF8F5; }
+  .adicional-row-admin { display:flex; gap:6px; align-items:center; padding:6px 0; }
+  .adicional-row-admin input[type=text] { flex:2; }
+  .adicional-row-admin input[type=number] { flex:1; }
+  .adicional-row-admin button { background:none; border:none; color:#e84040; font-size:15px; }
+  .admin-ph { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:6px; text-align:center; font-size:10px; color:#85594D; line-height:1.25; overflow:hidden; }
+  .admin-ph b { font-size:11px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .admin-ph-emoji { font-size:22px; }
+  .admin-ph-btn { margin-top:3px; padding:3px 8px; border:1px solid #F0D6D3; background:#fff; border-radius:6px; font-size:10px; cursor:pointer; }
+  .admin-foto-ph { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:20px; cursor:pointer; background:#FAEDE8; }
+  .admin-foto-ph small { font-size:9px; color:#AE8F86; }
+</style>
+
 <script>
+// ============================================================
+// PAINEL ADMIN OCULTO — acesso só via ?painel=luconviteira2026, com login real
+// via Firebase Auth (a senha nunca fica visível no código, e o Firestore checa
+// esse mesmo login antes de aceitar qualquer escrita — ver regras no console).
+// ============================================================
+const ADMIN_URL_KEY = 'luconviteira2026';
+
 let bannersSite = [];
+let _fotosGaleriaAdmin = [];
+let _editandoProdutoIdx = null;
+let _editandoTemaIdx = null;
+let _editandoBannerIdx = null;
+
+function checarAcessoAdmin() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('painel') === ADMIN_URL_KEY) {
+    document.getElementById('adminOverlay').style.display = 'block';
+    // Se já existir uma sessão válida (login anterior não expirado), pula a tela de senha
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        document.getElementById('adminLoginBox').style.display = 'none';
+        document.getElementById('adminPainel').style.display = 'block';
+        adminCarregarTudo();
+      }
+    });
+  }
+}
+
+async function verificarSenhaAdmin() {
+  const email = document.getElementById('adminEmailInput').value.trim();
+  const senha = document.getElementById('adminSenhaInput').value;
+  const erroEl = document.getElementById('adminSenhaErro');
+  erroEl.style.display = 'none';
+
+  try {
+    await auth.signInWithEmailAndPassword(email, senha);
+    document.getElementById('adminLoginBox').style.display = 'none';
+    document.getElementById('adminPainel').style.display = 'block';
+    adminCarregarTudo();
+  } catch (e) {
+    erroEl.textContent = 'E-mail ou senha incorretos.';
+    erroEl.style.display = 'block';
+  }
+}
+
+function fecharAdmin() {
+  auth.signOut();
+  document.getElementById('adminOverlay').style.display = 'none';
+  document.getElementById('adminLoginBox').style.display = 'block';
+  document.getElementById('adminPainel').style.display = 'none';
+  document.getElementById('adminEmailInput').value = '';
+  document.getElementById('adminSenhaInput').value = '';
+  document.getElementById('adminSenhaErro').style.display = 'none';
+}
+
+function adminGoTab(tab) {
+  document.querySelectorAll('.admin-tab').forEach(el => el.classList.toggle('active', el.dataset.atab === tab));
+  document.querySelectorAll('.admin-subpage').forEach(el => el.classList.remove('active'));
+  document.getElementById('atab-' + tab).classList.add('active');
+}
+
+function adminFecharModal(id) { document.getElementById(id).classList.remove('open'); }
+
+async function adminCarregarTudo() {
+  await Promise.all([carregarProdutos(), carregarBannersAdmin(), carregarCoresAdmin(), carregarLogoAdmin()]);
+  adminCarregarOfertasGlobais();
+  adminCarregarPedidos();
+  adminRenderProdutos();
+  adminRenderTemas();
+  adminRenderModelos();
+  adminRenderBanners();
+}
+
 function escaparHTMLCatalogo(valor) {
   return String(valor ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 }
-function ehVideo(url) {
-  return /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url || '');
+
+function adminPopularSelecaoModelo() {
+  const select = document.getElementById('aModelo');
+  if (!select) return;
+  const valorAtual = select.value;
+  select.innerHTML = '<option value="">Produto sem modelo central</option>' + modelosSite.map(m => `<option value="${m.id}">${escaparHTMLCatalogo(m.nome)}</option>`).join('');
+  if (modelosSite.some(m => m.id === valorAtual)) select.value = valorAtual;
 }
-async function carregarLogoSite() {
+
+function adminRenderModelos() {
+  const root = document.getElementById('adminModelosLista');
+  if (!root) return;
+  root.innerHTML = modelosSite.map(m => `
+    <section style="padding:14px 0;border-top:1px solid #F0D6D3;">
+      <div class="admin-field"><label>Nome do modelo</label><input type="text" id="modeloNome_${m.id}" value="${escaparHTMLCatalogo(m.nome)}"></div>
+      <div class="admin-row2">
+        <div class="admin-field"><label>Preço padrão (R$)</label><input type="number" min="0.01" step="0.01" id="modeloPreco_${m.id}" value="${Number(m.preco)||0}"></div>
+        <div class="admin-field"><label>Preço promocional (R$)</label><input type="number" min="0" step="0.01" id="modeloPromoPreco_${m.id}" value="${Number(m.promoPreco)||0}" ${m.promoAtiva?'':'disabled'}></div>
+      </div>
+      <div class="admin-check-row"><label><input type="checkbox" id="modeloPromoAtiva_${m.id}" ${m.promoAtiva?'checked':''} onchange="this.dataset.revisada='true';document.getElementById('modeloPromoPreco_${m.id}').disabled=!this.checked"> Promoção ativa para este modelo</label></div>
+      <div class="admin-field"><label>Descrição padrão</label><textarea rows="3" id="modeloDescricao_${m.id}">${escaparHTMLCatalogo(m.descricao)}</textarea></div>
+      ${m.promoConflito ? '<small style="color:#a36500;">Os produtos existentes deste modelo têm promoções diferentes. A regra antiga será mantida até você salvar uma regra única aqui.</small>' : ''}
+    </section>`).join('');
+  const aviso = document.getElementById('adminModelosAviso');
+  if (aviso) {
+    aviso.textContent = conflitoPromocoesModelos.length
+      ? `Revisão necessária: ${conflitoPromocoesModelos.map(m => `${m.modelo} (${m.produtos.length || 'vários'} produto(s))`).join('; ')} têm regras promocionais divergentes. Configure e salve uma regra única para centralizar.`
+      : 'As descrições provisórias podem ser revisadas nesta tela. Os preços iniciais seguem a tabela definida.';
+  }
+  adminPopularSelecaoModelo();
+}
+
+async function adminSalvarModelos() {
+  const atualizados = modelosSite.map(m => {
+    const nome = document.getElementById(`modeloNome_${m.id}`)?.value.trim() || '';
+    const preco = Number(document.getElementById(`modeloPreco_${m.id}`)?.value);
+    const promoAtiva = !!document.getElementById(`modeloPromoAtiva_${m.id}`)?.checked;
+    const promoPreco = Number(document.getElementById(`modeloPromoPreco_${m.id}`)?.value) || 0;
+    const descricao = document.getElementById(`modeloDescricao_${m.id}`)?.value.trim() || '';
+    const aliases = [...new Set([...(m.aliases || []), m.nome].filter(alias => textoChaveCatalogo(alias) !== textoChaveCatalogo(nome)))];
+    return { ...m, nome, aliases, preco, promoAtiva, promoPreco, descricao, promoConfigurada:true, promoConflito:false };
+  });
+  const nomesUnicos = new Set(atualizados.map(m => textoChaveCatalogo(m.nome)));
+  if (atualizados.some(m => !m.nome) || nomesUnicos.size !== atualizados.length) { showToast('Informe nomes diferentes para todos os modelos.', 'error'); return; }
+  const conflitoNaoRevisado = modelosSite.find(m => m.promoConflito && document.getElementById(`modeloPromoAtiva_${m.id}`)?.dataset.revisada !== 'true');
+  if (conflitoNaoRevisado) { showToast(`Defina explicitamente a regra de promoção de ${conflitoNaoRevisado.nome} antes de salvar.`, 'error'); return; }
+  const invalido = atualizados.find(m => !Number.isFinite(m.preco) || m.preco <= 0 || !m.descricao || (m.promoAtiva && (m.promoPreco <= 0 || m.promoPreco >= m.preco)));
+  if (invalido) { showToast(`Revise preço, descrição e promoção de ${invalido.nome}.`, 'error'); return; }
+  try {
+    await db.collection('config').doc('modelosSite').set({ data:JSON.stringify(atualizados) }, { merge:true });
+    modelosSite = atualizados;
+    modelosSiteSalvos = true;
+    conflitoPromocoesModelos = [];
+    adminRenderModelos();
+    adminRenderProdutos();
+    renderCategorias();
+    renderCatalogo();
+    showToast('Configurações dos modelos salvas ✓', 'success');
+  } catch (e) {
+    console.error(e);
+    showToast('Não foi possível salvar os modelos.', 'error');
+  }
+}
+
+function adminPreverNormalizacao() {
+  const seguros = [];
+  const pendentes = [];
+  produtos.forEach((produto, index) => {
+    const modelo = modeloDoProduto(produto);
+    if (!modelo) { pendentes.push({ produto, motivo:'modelo não identificado pelo nome/cadastro' }); return; }
+    let tema = temaDoProduto(produto);
+    if (!tema) {
+      const nome = String(produto.nome || '').trim();
+      const escapedModel = modelo.nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const sufixo = nome.replace(new RegExp(`^(?:Convite\\s+)?${escapedModel}\\s*[-–—:]\\s*`, 'i'), '').trim();
+      const matches = temasSite.filter(t => textoChaveCatalogo(t.nome) === textoChaveCatalogo(sufixo || produto.temaNome));
+      if (matches.length === 1) tema = matches[0];
+      else if (matches.length > 1) { pendentes.push({ produto, motivo:'mais de um tema tem o mesmo nome' }); return; }
+    }
+    if (!tema) { pendentes.push({ produto, motivo:'tema não identificado com segurança' }); return; }
+    if (produto.sobConsulta) { pendentes.push({ produto, motivo:'produto está marcado como sob consulta' }); return; }
+    seguros.push({ index, modeloId:modelo.id, temaId:tema.id });
+  });
+  migracaoNormalizacaoAtual = { seguros, pendentes };
+  document.getElementById('btnAplicarNormalizacao').disabled = !seguros.length;
+  const resumo = [
+    `${seguros.length} produto(s) identificados com modelo e tema; podem ser normalizados.`,
+    `${pendentes.length} produto(s) precisam de revisão manual e não serão alterados.`,
+    ...pendentes.slice(0,10).map(item => `• ${item.produto.nome || item.produto.id}: ${item.motivo}`),
+    ...(pendentes.length > 10 ? [`• e mais ${pendentes.length-10} item(ns).`] : []),
+    conflitoPromocoesModelos.length ? `Promoções divergentes: ${conflitoPromocoesModelos.map(m=>m.modelo).join(', ')}. As promoções desses produtos serão preservadas até configuração central.` : 'As promoções iguais foram centralizadas por modelo quando a regra existente era uniforme.',
+  ];
+  document.getElementById('adminNormalizacaoResumo').textContent = resumo.join('\n');
+}
+
+function baixarBackupCatalogo() {
+  const conteudo = JSON.stringify({ exportadoEm:new Date().toISOString(), produtos, temasSite, modelosSite }, null, 2);
+  const url = URL.createObjectURL(new Blob([conteudo], { type:'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `backup-catalogo-${new Date().toISOString().slice(0,10)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function adminAplicarNormalizacao() {
+  if (!migracaoNormalizacaoAtual?.seguros?.length) return;
+  const qtdAplicados = migracaoNormalizacaoAtual.seguros.length;
+  if (!confirm(`Normalizar ${migracaoNormalizacaoAtual.seguros.length} produto(s) seguro(s)? Um backup JSON será baixado antes de salvar. Produtos ambíguos ficarão intactos.`)) return;
+  baixarBackupCatalogo();
+  const produtosAtualizados = produtos.map(p => ({ ...p }));
+  migracaoNormalizacaoAtual.seguros.forEach(item => {
+    const produto = produtosAtualizados[item.index];
+    const modelo = modelosSite.find(m => m.id === item.modeloId);
+    const tema = temasSite.find(t => t.id === item.temaId);
+    if (!produto || !modelo || !tema) return;
+    Object.assign(produto, {
+      modeloId:modelo.id,
+      modelo:modelo.nome,
+      temaId:tema.id,
+      temaNome:tema.nome,
+      nome:`${modelo.nome} - ${tema.nome}`,
+      descricao:modelo.descricao,
+      preco:Number(modelo.preco),
+      sobConsulta:false,
+    });
+    if (!modelo.promoConflito && modelo.promoConfigurada) {
+      produto.promoAtiva = !!modelo.promoAtiva;
+      produto.promoTipo = 'fixo';
+      produto.promoValor = produto.promoAtiva ? Math.max(0, Number(modelo.preco) - Number(modelo.promoPreco)) : 0;
+    }
+  });
+  const batch = db.batch();
+  batch.set(db.collection('config').doc('produtosSite'), { data:JSON.stringify(produtosAtualizados) }, { merge:true });
+  batch.set(db.collection('config').doc('modelosSite'), { data:JSON.stringify(modelosSite) }, { merge:true });
+  try {
+    await batch.commit();
+    produtos = produtosAtualizados;
+    modelosSiteSalvos = true;
+    adminRenderProdutos();
+    renderCategorias();
+    renderCatalogo();
+    adminPreverNormalizacao();
+    showToast(`${qtdAplicados} produto(s) normalizado(s) ✓`, 'success');
+  } catch (e) {
+    console.error(e);
+    showToast('Falha ao salvar a normalização. O backup foi baixado; nenhum sucesso foi confirmado.', 'error');
+  }
+}
+
+function adminCarregarOfertasGlobais() {
+  const crossSelect = document.getElementById('aCrossSellGlobal');
+  const opcoes = produtos.map(produtoComModelo).map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
+  crossSelect.innerHTML = '<option value="">Nenhum produto selecionado</option>' + opcoes;
+  crossSelect.value = ofertaCrossSellGlobal.produtoId || '';
+  document.getElementById('aCrossSellGlobalTipo').value = ofertaCrossSellGlobal.descontoTipo || 'fixo';
+  document.getElementById('aCrossSellGlobalValor').value = ofertaCrossSellGlobal.descontoValor || '';
+  document.getElementById('aCrossSellGlobalTexto').value = ofertaCrossSellGlobal.texto || '';
+  modelosAceitosCrossSellRascunho = Array.isArray(ofertaCrossSellGlobal.modelosAceitos)
+    ? ofertaCrossSellGlobal.modelosAceitos.slice()
+    : (ofertaCrossSellGlobal.produtoId ? modelosSite.map(m => m.id) : []);
+  adminRenderModelosAceitosCrossSell();
+  adicionaisGlobaisRascunho = adicionaisGlobais.slice(0, 3);
+  adminRenderSeletorAdicionais();
+}
+
+function adminRenderModelosAceitosCrossSell() {
+  const wrap = document.getElementById('crossSellModelosWrap');
+  const lista = document.getElementById('crossSellModelosLista');
+  if (!wrap || !lista) return;
+  const ofertaSelecionada = !!document.getElementById('aCrossSellGlobal')?.value;
+  wrap.style.display = ofertaSelecionada ? '' : 'none';
+  if (!ofertaSelecionada) { lista.innerHTML = ''; return; }
+  lista.innerHTML = modelosSite.map(modelo => {
+    const marcado = modelosAceitosCrossSellRascunho.includes(modelo.id);
+    return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #F0D6D3;border-radius:8px;background:${marcado?'#fff5f6':'#fff'};font-size:12px;"><input type="checkbox" data-modelo-crosssell="${escaparHTMLCatalogo(modelo.id)}" ${marcado?'checked':''}>${escaparHTMLCatalogo(modelo.nome)}</label>`;
+  }).join('');
+  lista.querySelectorAll('[data-modelo-crosssell]').forEach(campo => campo.addEventListener('change', () => {
+    modelosAceitosCrossSellRascunho = Array.from(lista.querySelectorAll('[data-modelo-crosssell]:checked')).map(el => el.dataset.modeloCrosssell);
+    adminRenderModelosAceitosCrossSell();
+  }));
+}
+
+function adminRenderSeletorAdicionais() {
+  const lista = document.getElementById('listaAdicionaisGlobais');
+  const selecionados = document.getElementById('adicionaisGlobaisSelecionados');
+  if (!lista || !selecionados) return;
+  const busca = normalizarTextoBusca(document.getElementById('buscaAdicionaisGlobais')?.value || '');
+  const produtosAdicionais = produtos.map(produtoComModelo);
+  const porId = new Map(produtosAdicionais.map(p => [p.id, p]));
+  selecionados.innerHTML = adicionaisGlobaisRascunho.map(id => {
+    const produto = porId.get(id);
+    const nome = produto?.nome || 'Produto indisponível';
+    return `<span class="adicional-admin-chip">${escaparHTMLCatalogo(nome)}<button type="button" data-remover-adicional="${escaparHTMLCatalogo(id)}" aria-label="Remover ${escaparHTMLCatalogo(nome)}">×</button></span>`;
+  }).join('') || '<span style="font-size:11px;color:#AE8F86;">Nenhum produto selecionado.</span>';
+  selecionados.querySelectorAll('[data-remover-adicional]').forEach(botao => botao.addEventListener('click', () => adminAlternarAdicionalGlobal(botao.dataset.removerAdicional)));
+
+  const filtrados = produtosAdicionais.filter(p => {
+    if (!busca) return true;
+    return normalizarTextoBusca(`${p.nome || ''} ${p.temaNome || ''} ${p.categoria || ''}`).includes(busca);
+  });
+  if (!filtrados.length) {
+    lista.innerHTML = '<div style="padding:12px;color:#AE8F86;font-size:12px;">Nenhum produto encontrado.</div>';
+    return;
+  }
+  lista.innerHTML = filtrados.map(p => {
+    const ativo = adicionaisGlobaisRascunho.includes(p.id);
+    const thumb = `<span class="sem-foto">${escaparHTMLCatalogo(emojiPara(p.categoria))}</span>`;
+    const preco = p.sobConsulta ? 'Sob consulta' : BRL(precoPromocionalProduto(p));
+    const tema = p.temaNome || p.categoria || '';
+    return `<button type="button" class="adicional-admin-opcao ${ativo?'selecionado':''}" data-escolher-adicional="${escaparHTMLCatalogo(p.id)}" aria-pressed="${ativo}">${thumb}<span class="adicional-admin-dados"><strong>${escaparHTMLCatalogo(p.nome)}</strong><small>${escaparHTMLCatalogo(tema)} · ${preco}</small></span><span class="adicional-admin-check">${ativo?'✓':''}</span></button>`;
+  }).join('');
+  lista.querySelectorAll('[data-escolher-adicional]').forEach(botao => botao.addEventListener('click', () => adminAlternarAdicionalGlobal(botao.dataset.escolherAdicional)));
+}
+
+function adminAlternarAdicionalGlobal(id) {
+  const indice = adicionaisGlobaisRascunho.indexOf(id);
+  if (indice >= 0) adicionaisGlobaisRascunho.splice(indice, 1);
+  else if (adicionaisGlobaisRascunho.length >= 3) {
+    showToast('Remova um produto selecionado para escolher outro.','error');
+    return;
+  } else adicionaisGlobaisRascunho.push(id);
+  adminRenderSeletorAdicionais();
+}
+
+async function adminSalvarOfertasGlobais() {
+  const extras = adicionaisGlobaisRascunho.slice();
+  if (extras.length > 3) { showToast('Ajuste os produtos adicionais selecionados antes de salvar.', 'error'); return; }
+  const produtoOferta = document.getElementById('aCrossSellGlobal').value;
+  const modelosAceitos = modelosAceitosCrossSellRascunho.filter(id => modelosSite.some(modelo => modelo.id === id));
+  if (produtoOferta && !modelosAceitos.length) { showToast('Selecione pelo menos um modelo que libera esta oferta.','error'); return; }
+  const descontoTipo = document.getElementById('aCrossSellGlobalTipo').value;
+  const descontoValor = parseFloat(document.getElementById('aCrossSellGlobalValor').value) || 0;
+  if (produtoOferta) {
+    const rawOferta = produtos.find(p => p.id === produtoOferta);
+    const produtoOfertaResolvido = rawOferta ? produtoComModelo(rawOferta) : null;
+    const precoOferta = produtoOfertaResolvido ? precoPromocionalProduto(produtoOfertaResolvido) : 0;
+    if (descontoValor <= 0 || (descontoTipo === 'percentual' && descontoValor >= 100) || (descontoTipo !== 'percentual' && descontoValor >= precoOferta)) {
+      showToast('Informe um desconto válido, menor que o preço do produto da oferta.','error');
+      return;
+    }
+  }
+  const ofertaAnterior = { ...ofertaCrossSellGlobal };
+  const adicionaisAnteriores = adicionaisGlobais;
+  ofertaCrossSellGlobal = {
+    produtoId: produtoOferta,
+    descontoTipo,
+    descontoValor,
+    texto: document.getElementById('aCrossSellGlobalTexto').value.trim(),
+    modelosAceitos,
+  };
+  adicionaisGlobais = extras;
+  try { await salvarProdutosSite(); showToast('Ofertas globais salvas ✓', 'success'); }
+  catch (e) {
+    ofertaCrossSellGlobal = ofertaAnterior;
+    adicionaisGlobais = adicionaisAnteriores;
+    showToast('Não foi possível salvar as ofertas.', 'error');
+  }
+}
+
+async function carregarBannersAdmin() {
+  try {
+    const doc = await db.collection('config').doc('bannersSite').get();
+    bannersSite = doc.exists ? JSON.parse(doc.data().data || '[]') : [];
+  } catch(e) { bannersSite = []; }
+}
+async function salvarBannersRemote() {
+  try { await db.collection('config').doc('bannersSite').set({ data: JSON.stringify(bannersSite) }); } catch(e) {}
+}
+async function carregarCoresAdmin() {
+  try {
+    const doc = await db.collection('config').doc('coresSite').get();
+    if (!doc.exists) return;
+    const c = doc.data();
+    if (c.principal) document.getElementById('acorPrincipal').value = c.principal;
+    if (c.fundo) document.getElementById('acorFundo').value = c.fundo;
+    if (c.card) document.getElementById('acorCard').value = c.card;
+    if (c.texto) document.getElementById('acorTexto').value = c.texto;
+    if (c.textoMuted) document.getElementById('acorTextoMuted').value = c.textoMuted;
+  } catch(e) {}
+}
+async function adminSalvarCores() {
+  const cores = {
+    principal: document.getElementById('acorPrincipal').value,
+    fundo: document.getElementById('acorFundo').value,
+    card: document.getElementById('acorCard').value,
+    texto: document.getElementById('acorTexto').value,
+    textoMuted: document.getElementById('acorTextoMuted').value,
+  };
+  try { await db.collection('config').doc('coresSite').set(cores); showToast('Cores salvas ✓','success'); } catch(e) {}
+}
+const GH = { owner:'paesleme11-ctrl', repo:'loja-luluzices', branch:'main', dir:'lu-conviteira' };
+const BASE_IMG = `https://${GH.owner}.github.io/${GH.repo}/${GH.dir}/`;
+
+function _comprimirImagem(arquivo) {
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = Math.min(1200, img.width), h = Math.round(img.height * w / img.width);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      c.toBlob(b => b ? ok(b) : no(new Error('Não foi possível comprimir a imagem.')), 'image/webp', 0.84);
+    };
+    img.onerror = () => no(new Error('Arquivo de imagem inválido.'));
+    img.src = URL.createObjectURL(arquivo);
+  });
+}
+function _blobBase64(b) { return new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(b); }); }
+
+// Mantém o nome antigo para não mexer nos pontos de chamada: agora envia a imagem comprimida ao GitHub (grátis).
+async function adminUploadImagemCloudinary(arquivo, aoProgredir, aceitarVideo = false) {
+  if (!arquivo) throw new Error('Selecione um arquivo.');
+  if (!arquivo.type.startsWith('image/')) throw new Error('Esta loja usa só imagens. Selecione uma foto.');
+  if (arquivo.size > 15 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 15 MB.');
+  let token = localStorage.getItem('gh_token');
+  if (!token) {
+    token = (prompt('Cole o token do GitHub (permissão Contents: Read and write neste repositório). Ele fica salvo só neste navegador:') || '').trim();
+    if (!token) throw new Error('Envio cancelado: falta o token do GitHub.');
+    localStorage.setItem('gh_token', token);
+  }
+  if (aoProgredir) aoProgredir(10);
+  const blob = await _comprimirImagem(arquivo);
+  if (aoProgredir) aoProgredir(40);
+  const slug = (arquivo.name || 'foto').replace(/\.[^.]+$/, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'foto';
+  const rel = `img/${Date.now()}-${slug}.webp`;
+  const r = await fetch(`https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.dir}/${rel}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+    body: JSON.stringify({ message: `Foto: ${slug}`, content: await _blobBase64(blob), branch: GH.branch })
+  });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) localStorage.removeItem('gh_token');
+    throw new Error('GitHub recusou o envio: ' + (j.message || r.status) + (r.status === 401 ? ' (token inválido; será pedido de novo)' : ''));
+  }
+  if (aoProgredir) aoProgredir(100);
+  return BASE_IMG + rel;   // endereço completo; a foto aparece na loja em ~1 minuto
+}
+
+async function adminEnviarFotoProduto() {
+  const input = document.getElementById('aFotoNovaArquivo');
+  const botao = document.getElementById('btnUploadFotoProduto');
+  const status = document.getElementById('aFotoUploadStatus');
+  const arquivos = Array.from(input.files || []);
+  if (!arquivos.length) { showToast('Selecione uma ou mais imagens/vídeos','error'); return; }
+  if (arquivos.length > 5) { showToast('Selecione no máximo 5 arquivos por vez','error'); return; }
+  if (_fotosGaleriaAdmin.length + arquivos.length > 5) {
+    showToast(`A galeria aceita até 5 mídias. Há ${5 - _fotosGaleriaAdmin.length} vaga(s) disponível(is).`,'error');
+    return;
+  }
+  botao.disabled = true;
+  let enviadas = 0;
+  try {
+    for (let i = 0; i < arquivos.length; i++) {
+      const arquivo = arquivos[i];
+      const nome = arquivo.name.length > 24 ? arquivo.name.slice(0, 21) + '…' : arquivo.name;
+      const url = await adminUploadImagemCloudinary(arquivo, p => {
+        status.textContent = `Enviando ${i + 1}/${arquivos.length}: ${nome} (${p}%)`;
+      }, true);
+      _fotosGaleriaAdmin.push(url);
+      enviadas++;
+      adminRenderFotosGaleria();
+    }
+    status.textContent = `${enviadas} mídia(s) enviada(s) e adicionada(s) à galeria.`;
+    showToast(`${enviadas} mídia(s) adicionada(s) ✓`,'success');
+  } catch(e) {
+    status.textContent = enviadas
+      ? `${enviadas} mídia(s) enviada(s). Falha no próximo arquivo: ${e.message}`
+      : `Erro: ${e.message}`;
+    showToast(e.message,'error');
+  } finally {
+    input.value = '';
+    botao.disabled = false;
+  }
+}
+
+async function carregarLogoAdmin() {
   try {
     const doc = await db.collection('config').doc('logoSite').get();
-    aplicarLogoSite(doc.exists ? (doc.data().url || '') : '');
+    const url = doc.exists ? (doc.data().url || '') : '';
+    const campo = document.getElementById('alogoUrl');
+    if (campo) campo.value = url;
+    if (document.getElementById('adminLogoPreview')) adminPreviewLogo();
+    aplicarLogoSite(url);
   } catch(e) {}
 }
 function aplicarLogoSite(url) {
@@ -2571,6 +3400,871 @@ function aplicarLogoSite(url) {
     marca.textContent = 'Lu Conviteira';
   }
 }
+function adminPreviewLogo() {
+  const arquivo = document.getElementById('alogoArquivo')?.files[0];
+  const url = arquivo ? URL.createObjectURL(arquivo) : document.getElementById('alogoUrl').value.trim();
+  const el = document.getElementById('adminLogoPreview');
+  el.innerHTML = url ? `<img src="${url}" style="max-height:100%;max-width:100%;object-fit:contain;">` : '<span style="color:#AE8F86;font-size:12px;">Sem logo</span>';
+}
+async function adminEnviarLogo() {
+  const input = document.getElementById('alogoArquivo');
+  const botao = document.getElementById('btnUploadLogo');
+  const status = document.getElementById('alogoUploadStatus');
+  if (!input.files[0]) { showToast('Selecione uma imagem para a logo','error'); return; }
+  botao.disabled = true;
+  try {
+    const url = await adminUploadImagemCloudinary(input.files[0], p => status.textContent = `Enviando logo... ${p}%`);
+    document.getElementById('alogoUrl').value = url;
+    input.value = '';
+    status.textContent = 'Imagem enviada. Clique em “Salvar Logo” para aplicar.';
+    adminPreviewLogo();
+  } catch(e) { status.textContent = `Erro: ${e.message}`; showToast(e.message,'error'); }
+  finally { botao.disabled = false; }
+}
+async function adminSalvarLogo() {
+  const url = document.getElementById('alogoUrl').value.trim() || null;
+  try {
+    await db.collection('config').doc('logoSite').set({ url });
+    aplicarLogoSite(url);
+    showToast('Logo salva e aplicada na loja ✓','success');
+  } catch(e) { showToast('Erro ao salvar logo: '+e.message,'error'); }
+}
+
+// ── PRODUTOS ──────────────────────────────────────────────────────────────────
+// ── IMPORTAÇÃO EM MASSA VIA CSV ──────────────────────────────────────────────
+// Colunas esperadas (nessa ordem): nome, categoria, tema, preco, foto, descricao
+// - "tema" é opcional: se o nome não existir ainda na lista de Temas, ele é criado automaticamente
+// - "foto" é opcional: aceita um link de imagem (a primeira foto vira a capa)
+// - Produtos com preço 0 ou vazio entram como "sob consulta"
+
+function adminBaixarModeloCSV() {
+  const linhas = [
+    ['nome','categoria','tema','preco','foto','descricao'],
+    ['Convite Interativo Bluey','Infantil','Bluey','120,00','https://exemplo.com/bluey.jpg','Convite animado com o tema Bluey'],
+    ['Convite Safári','Aniversário','Safári','95,00','','Convite com tema safári, sem foto ainda'],
+  ];
+  const csv = linhas.map(l => l.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'modelo-produtos-lu-conviteira.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Parser simples de CSV que respeita aspas e vírgulas dentro de campos entre aspas */
+function adminParseCSV(texto) {
+  const linhas = [];
+  let linhaAtual = [], campoAtual = '', dentroAspas = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i], prox = texto[i+1];
+    if (dentroAspas) {
+      if (c === '"' && prox === '"') { campoAtual += '"'; i++; }
+      else if (c === '"') { dentroAspas = false; }
+      else { campoAtual += c; }
+    } else {
+      if (c === '"') dentroAspas = true;
+      else if (c === ',') { linhaAtual.push(campoAtual); campoAtual = ''; }
+      else if (c === '\r') { /* ignora */ }
+      else if (c === '\n') { linhaAtual.push(campoAtual); linhas.push(linhaAtual); linhaAtual = []; campoAtual = ''; }
+      else campoAtual += c;
+    }
+  }
+  if (campoAtual || linhaAtual.length) { linhaAtual.push(campoAtual); linhas.push(linhaAtual); }
+  return linhas.filter(l => l.some(c => c.trim() !== ''));
+}
+
+function adminMostrarStatusCSV(msg, tipo) {
+  const el = document.getElementById('adminCsvStatus');
+  el.style.display = 'block';
+  el.style.background = tipo === 'erro' ? '#fde2e2' : (tipo === 'aviso' ? '#F7EBCB' : '#d4f0e4');
+  el.style.color = tipo === 'erro' ? '#c0392b' : (tipo === 'aviso' ? '#7a5200' : '#1e6b48');
+  el.innerHTML = msg;
+}
+
+async function adminImportarCSV(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const texto = await file.text();
+  const linhas = adminParseCSV(texto);
+  if (linhas.length < 2) { adminMostrarStatusCSV('O arquivo parece vazio ou sem produtos.', 'erro'); event.target.value = ''; return; }
+
+  const cabecalho = linhas[0].map(h => h.trim().toLowerCase());
+  const idxNome = cabecalho.indexOf('nome');
+  const idxCategoria = cabecalho.indexOf('categoria');
+  const idxTema = cabecalho.indexOf('tema');
+  const idxPreco = cabecalho.indexOf('preco');
+  const idxFoto = cabecalho.indexOf('foto');
+  const idxDescricao = cabecalho.indexOf('descricao');
+
+  if (idxNome === -1) {
+    adminMostrarStatusCSV('A coluna "nome" é obrigatória no CSV. Baixe o modelo e confira os nomes das colunas.', 'erro');
+    event.target.value = '';
+    return;
+  }
+
+  let importados = 0, comAvisoTema = 0, ignorados = 0;
+
+  linhas.slice(1).forEach(linha => {
+    const nome = (linha[idxNome] || '').trim();
+    if (!nome) { ignorados++; return; }
+
+    const categoria = idxCategoria >= 0 ? (linha[idxCategoria] || '').trim() : '';
+    const temaNomeCsv = idxTema >= 0 ? (linha[idxTema] || '').trim() : '';
+    const precoTexto = idxPreco >= 0 ? (linha[idxPreco] || '').trim() : '';
+    const preco = parseFloat(precoTexto.replace(',', '.')) || 0;
+    const foto = idxFoto >= 0 ? (linha[idxFoto] || '').trim() : '';
+    const descricao = idxDescricao >= 0 ? (linha[idxDescricao] || '').trim() : '';
+
+    // Resolve o tema: usa um existente com o mesmo nome, ou cria um novo automaticamente
+    let temaId = null, temaNome = null;
+    if (temaNomeCsv) {
+      let tema = temasSite.find(t => t.nome.toLowerCase() === temaNomeCsv.toLowerCase());
+      if (!tema) {
+        tema = { id: 'tema_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), nome: temaNomeCsv };
+        temasSite.push(tema);
+        comAvisoTema++;
+      }
+      temaId = tema.id; temaNome = tema.nome;
+    }
+
+    produtos.push({
+      id: 'ps_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
+      nome, categoria: categoria || 'Aniversário',
+      preco, sobConsulta: preco <= 0,
+      descricao,
+      fotos: foto ? [foto] : [],
+      foto: foto || null,
+      temaId, temaNome,
+      promoAtiva: false, promoTipo: 'percentual', promoValor: 0,
+      adicionais: [], crossSell: [],
+    });
+    importados++;
+  });
+
+  try {
+    await salvarProdutosSite();
+    if (comAvisoTema > 0) await salvarTemasRemote();
+  } catch(e) { console.warn(e); }
+
+  adminRenderProdutos();
+  adminRenderTemas();
+
+  let msg = `✓ ${importados} produto${importados===1?'':'s'} importado${importados===1?'':'s'} com sucesso.`;
+  if (comAvisoTema > 0) msg += ` ${comAvisoTema} tema${comAvisoTema===1?'':'s'} novo${comAvisoTema===1?'':'s'} criado${comAvisoTema===1?'':'s'} automaticamente.`;
+  if (ignorados > 0) msg += ` ${ignorados} linha${ignorados===1?'':'s'} ignorada${ignorados===1?'':'s'} por falta de nome.`;
+  adminMostrarStatusCSV(msg, ignorados > 0 ? 'aviso' : 'sucesso');
+  event.target.value = '';
+}
+
+let produtosSelecionadosMassa = new Set();
+
+function adminToggleSelecaoMassa(id, checked) {
+  if (checked) produtosSelecionadosMassa.add(id);
+  else produtosSelecionadosMassa.delete(id);
+  adminAtualizarBarraMassa();
+}
+
+function adminAtualizarBarraMassa() {
+  const barra = document.getElementById('adminBarraMassa');
+  const contagem = produtosSelecionadosMassa.size;
+  if (!barra) return;
+  barra.style.display = contagem > 0 ? 'flex' : 'none';
+  const label = document.getElementById('adminBarraMassaTexto');
+  if (label) label.textContent = `${contagem} produto${contagem===1?'':'s'} selecionado${contagem===1?'':'s'}`;
+}
+
+function adminLimparSelecaoMassa() {
+  produtosSelecionadosMassa.clear();
+  adminAtualizarBarraMassa();
+  adminRenderProdutos();
+}
+
+async function adminExcluirSelecionadosMassa() {
+  const qtd = produtosSelecionadosMassa.size;
+  if (qtd === 0) return;
+  if (!confirm(`Excluir ${qtd} produto${qtd===1?'':'s'} selecionado${qtd===1?'':'s'}? Essa ação não pode ser desfeita.`)) return;
+  produtos = produtos.filter(p => !produtosSelecionadosMassa.has(p.id));
+  produtosSelecionadosMassa.clear();
+  try { await salvarProdutosSite(); } catch(e) {}
+  adminAtualizarBarraMassa();
+  adminRenderProdutos();
+  showToast(`${qtd} produto${qtd===1?'':'s'} excluído${qtd===1?'':'s'}`, 'error');
+}
+
+function adminPopularFiltroCategorias() {
+  const sel = document.getElementById('adminFiltroCategoria');
+  if (!sel) return;
+  const valorAtual = sel.value;
+  const categorias = [...new Set(produtos.map(p => p.categoria).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c}">${c}</option>`).join('');
+  sel.value = valorAtual;
+}
+
+function adminRenderProdutos() {
+  adminPopularFiltroCategorias();
+
+  const grid = document.getElementById('adminProdutosGrid');
+  if (!produtos.length) { grid.innerHTML = '<p style="color:#AE8F86;font-size:12.5px;">Nenhum produto cadastrado.</p>'; return; }
+
+  const busca = (document.getElementById('adminBuscaProduto')?.value || '').trim().toLowerCase();
+  const categoriaFiltro = document.getElementById('adminFiltroCategoria')?.value || '';
+  const statusFiltro = document.getElementById('adminFiltroStatus')?.value || '';
+
+  const filtrados = produtos.map(produtoComModelo).filter(p => {
+    if (busca) {
+      const alvo = `${p.nome || ''} ${p.temaNome || ''}`.toLowerCase();
+      if (!alvo.includes(busca)) return false;
+    }
+    if (categoriaFiltro && p.categoria !== categoriaFiltro) return false;
+    const ativo = p.ativo !== false; // ausência do campo = ativo (compatibilidade com produtos antigos)
+    if (statusFiltro === 'ativos' && !ativo) return false;
+    if (statusFiltro === 'inativos' && ativo) return false;
+    return true;
+  });
+
+  if (!filtrados.length) {
+    grid.innerHTML = '<p style="color:#AE8F86;font-size:12.5px;">Nenhum produto encontrado com esse filtro.</p>';
+    return;
+  }
+
+  grid.innerHTML = filtrados.map((p) => {
+    const fotos = (p.fotos && p.fotos.length) ? p.fotos : (p.foto ? [p.foto] : []);
+    const marcado = produtosSelecionadosMassa.has(p.id);
+    const ativo = p.ativo !== false;
+    return `<div class="admin-card-item ${ativo ? '' : 'admin-card-inativo'}">
+      <label class="admin-card-checkbox">
+        <input type="checkbox" ${marcado ? 'checked' : ''} onchange="adminToggleSelecaoMassa('${p.id}', this.checked)">
+      </label>
+      ${!ativo ? '<span class="admin-card-tag-inativo">Inativo</span>' : ''}
+      <div class="admin-card-thumb">${adminPlaceholderFoto(p, (fotos[0] && !ehVideo(fotos[0])) ? fotos[0] : null)}</div>
+      <div class="admin-card-info">
+        <div class="admin-card-nome">${p.nome}</div>
+        <div class="admin-card-sub">${p.temaNome ? p.temaNome + ' · ' : ''}${p.sobConsulta ? 'Sob consulta' : BRL(p.preco)}${p.promoAtiva ? ' 🔥' : ''}</div>
+        <div class="admin-card-actions">
+          <button onclick="adminEditarProdutoPorId('${p.id}')">Editar</button>
+          <button onclick="adminDuplicarProdutoPorId('${p.id}')">Duplicar</button>
+        </div>
+        <div class="admin-card-actions" style="margin-top:5px;">
+          <button onclick="adminToggleAtivoProduto('${p.id}')">${ativo ? '⏸ Desativar' : '▶ Ativar'}</button>
+          <button onclick="adminExcluirProdutoPorId('${p.id}')">Excluir</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/** Ativa/desativa um produto sem excluí-lo — produtos inativos somem do site público mas continuam no admin */
+async function adminToggleAtivoProduto(id) {
+  const p = produtos.find(x => x.id === id);
+  if (!p) return;
+  p.ativo = p.ativo === false ? true : false;
+  try { await salvarProdutosSite(); } catch(e) {}
+  adminRenderProdutos();
+  showToast(p.ativo === false ? 'Produto desativado' : 'Produto ativado ✓', p.ativo === false ? 'error' : 'success');
+}
+
+function adminEditarProdutoPorId(id) {
+  const idx = produtos.findIndex(p => p.id === id);
+  if (idx >= 0) adminAbrirModalProduto(idx);
+}
+function adminDuplicarProdutoPorId(id) {
+  const idx = produtos.findIndex(p => p.id === id);
+  if (idx >= 0) adminAbrirModalProduto(idx, true);
+}
+async function adminExcluirProdutoPorId(id) {
+  const idx = produtos.findIndex(p => p.id === id);
+  if (idx >= 0) await adminExcluirProduto(idx);
+}
+
+function adminToggleSobConsulta() {
+  const comModelo = !!document.getElementById('aModelo')?.value;
+  document.getElementById('aPrecoGroup').style.display = !comModelo && document.getElementById('aSobConsulta').checked ? 'none' : 'block';
+}
+function adminTogglePromo() {
+  const comModelo = !!document.getElementById('aModelo')?.value;
+  document.getElementById('aPromoCheckRow').style.display = comModelo ? 'none' : '';
+  document.getElementById('aPromoFields').style.display = !comModelo && document.getElementById('aPromoAtiva').checked ? 'grid' : 'none';
+}
+function adminTogglePromoTipo() {
+  document.getElementById('aPromoValorLabel').textContent = document.getElementById('aPromoTipo').value === 'percentual' ? 'Desconto (%)' : 'Desconto (R$)';
+}
+
+function adminAtualizarCamposModelo() {
+  const modelo = modelosSite.find(m => m.id === document.getElementById('aModelo')?.value);
+  const temaInput = document.getElementById('aTemaInput');
+  const tema = temasSite.find(t => t.id === document.getElementById('aTemaId')?.value && t.nome === temaInput?.value.trim());
+  const temModelo = !!modelo;
+  const nome = document.getElementById('aNome');
+  nome.readOnly = temModelo;
+  if (temModelo) {
+    nome.value = `${modelo.nome}${tema ? ` - ${tema.nome}` : temaInput.value.trim() ? ` - ${temaInput.value.trim()}` : ''}`;
+    document.getElementById('aPreco').value = modelo.preco;
+    document.getElementById('aDescricao').value = modelo.descricao || '';
+    document.getElementById('aSobConsulta').checked = false;
+    document.getElementById('aSobConsulta').disabled = true;
+    document.getElementById('aPreco').disabled = true;
+    document.getElementById('aDescricao').readOnly = true;
+    document.getElementById('aSobConsultaRow').style.display = 'none';
+  } else {
+    document.getElementById('aSobConsulta').disabled = false;
+    document.getElementById('aPreco').disabled = false;
+    document.getElementById('aDescricao').readOnly = false;
+    document.getElementById('aSobConsultaRow').style.display = '';
+  }
+  adminToggleSobConsulta();
+  adminTogglePromo();
+}
+
+/** Painel admin: nenhuma imagem é baixada sozinha. Mostra nome/modelo/tema e só carrega a foto ao clicar em "Ver foto". */
+function adminPlaceholderFoto(p, foto, mostrarNome = true, emoji) {
+  const detalhe = [p.modelo, p.temaNome].filter(Boolean).join(' · ');
+  const botao = foto ? `<button type="button" class="admin-ph-btn" data-foto="${escaparHTMLCatalogo(foto)}" onclick="adminVerFoto(this)">👁 Ver foto</button>` : '';
+  return `<div class="admin-ph"><span class="admin-ph-emoji">${escaparHTMLCatalogo(emoji || emojiPara(p.categoria || ''))}</span>${mostrarNome ? `<b>${escaparHTMLCatalogo(p.nome || '')}</b>` : ''}${detalhe ? `<span>${escaparHTMLCatalogo(detalhe)}</span>` : ''}${botao}</div>`;
+}
+function adminVerFoto(el) {
+  const url = el.dataset.foto, alvo = el.closest('.admin-ph,.admin-foto-ph');
+  if (!url || !alvo) return;
+  const img = document.createElement('img');
+  img.alt = ''; img.dataset.orig = url; img.onerror = () => fallbackImg(img);
+  img.src = otimizarImg(url, 400);
+  alvo.replaceWith(img);
+}
+
+/** Detecta se um link de mídia é vídeo pela extensão do arquivo */
+function ehVideo(url) {
+  return /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url || '');
+}
+
+function adminRenderFotosGaleria() {
+  const el = document.getElementById('adminFotosGaleria');
+  const contador = document.getElementById('adminFotosContador');
+  if (contador) contador.textContent = `${_fotosGaleriaAdmin.length}/5 mídias na galeria`;
+  el.innerHTML = _fotosGaleriaAdmin.length
+    ? _fotosGaleriaAdmin.map((url, i) => {
+        const conteudo = ehVideo(url)
+          ? `<div class="admin-foto-ph">🎬<small>Vídeo</small></div><span class="admin-foto-video-badge">▶</span>`
+          : `<div class="admin-foto-ph" data-foto="${escaparHTMLCatalogo(url)}" onclick="adminVerFoto(this)" role="button" tabindex="0">🖼️<small>Ver</small></div>`;
+        return `<div class="admin-foto-item" title="Mídia ${i + 1}">${conteudo}<span class="admin-foto-numero">${i + 1}</span><button class="admin-foto-remover" onclick="adminRemoverFoto(${i})" aria-label="Remover mídia ${i + 1}">✕</button><div class="admin-foto-controles"><button onclick="adminMoverFoto(${i},-1)" ${i === 0 ? 'disabled' : ''} aria-label="Mover para a esquerda">←</button><button onclick="adminMoverFoto(${i},1)" ${i === _fotosGaleriaAdmin.length - 1 ? 'disabled' : ''} aria-label="Mover para a direita">→</button></div></div>`;
+      }).join('')
+    : '<p style="font-size:11.5px;color:#AE8F86;">Nenhuma foto ou vídeo ainda.</p>';
+}
+function adminAdicionarFoto() {
+  const input = document.getElementById('aFotoNovaUrl');
+  const url = input.value.trim();
+  if (!url) return;
+  if (_fotosGaleriaAdmin.length >= 5) { showToast('A galeria aceita no máximo 5 mídias','error'); return; }
+  _fotosGaleriaAdmin.push(url);
+  input.value = '';
+  adminRenderFotosGaleria();
+}
+function adminMoverFoto(i, deslocamento) {
+  const destino = i + deslocamento;
+  if (i < 0 || destino < 0 || destino >= _fotosGaleriaAdmin.length) return;
+  [_fotosGaleriaAdmin[i], _fotosGaleriaAdmin[destino]] = [_fotosGaleriaAdmin[destino], _fotosGaleriaAdmin[i]];
+  adminRenderFotosGaleria();
+}
+function adminRemoverFoto(i) { _fotosGaleriaAdmin.splice(i,1); adminRenderFotosGaleria(); }
+
+function adminOnTemaInput() {
+  const termo = document.getElementById('aTemaInput').value.trim().toLowerCase();
+  const el = document.getElementById('adminTemaSugestoes');
+  const lista = termo ? temasSite.filter(t => t.nome.toLowerCase().includes(termo)) : temasSite;
+  if (!lista.length) { el.innerHTML=''; el.classList.remove('open'); adminAtualizarCamposModelo(); return; }
+  el.innerHTML = lista.map(t => `<div onmousedown="adminSelecionarTema('${t.id}','${t.nome.replace(/'/g,"\\'")}')">${t.nome}</div>`).join('');
+  el.classList.add('open');
+  adminAtualizarCamposModelo();
+}
+function adminSelecionarTema(id, nome) {
+  document.getElementById('aTemaInput').value = nome;
+  document.getElementById('aTemaId').value = id;
+  adminAtualizarCamposModelo();
+  adminFecharTemaSugestoes();
+}
+function adminFecharTemaSugestoes() {
+  const el = document.getElementById('adminTemaSugestoes');
+  if (el) { el.innerHTML=''; el.classList.remove('open'); }
+}
+
+let _produtosDisponiveisOrderBump = [];
+
+function adminPopularCrossSell(idExcluir) {
+  const outros = produtos.filter(p => p.id !== idExcluir).map(produtoComModelo);
+  document.getElementById('aCrossSell').innerHTML = outros.map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
+  _produtosDisponiveisOrderBump = outros;
+}
+
+function adminOnOrderBumpInput() {
+  const termo = document.getElementById('aOrderBumpInput').value.trim().toLowerCase();
+  const el = document.getElementById('adminOrderBumpSugestoes');
+  const lista = termo
+    ? _produtosDisponiveisOrderBump.filter(p => p.nome.toLowerCase().includes(termo))
+    : _produtosDisponiveisOrderBump;
+  if (!lista.length) { el.innerHTML = ''; el.classList.remove('open'); return; }
+  el.innerHTML = lista.slice(0, 30).map(p =>
+    `<div onmousedown="adminSelecionarOrderBump('${p.id}','${p.nome.replace(/'/g,"\\'")}')">${p.nome}</div>`
+  ).join('');
+  el.classList.add('open');
+}
+function adminSelecionarOrderBump(id, nome) {
+  document.getElementById('aOrderBumpInput').value = nome;
+  document.getElementById('aOrderBump').value = id;
+  adminFecharOrderBumpSugestoes();
+  adminOrderBumpToggleCampos();
+}
+function adminFecharOrderBumpSugestoes() {
+  const el = document.getElementById('adminOrderBumpSugestoes');
+  if (el) { el.innerHTML = ''; el.classList.remove('open'); }
+}
+function adminLimparOrderBump() {
+  document.getElementById('aOrderBumpInput').value = '';
+  document.getElementById('aOrderBump').value = '';
+  adminOrderBumpToggleCampos();
+}
+
+function adminOrderBumpToggleCampos() {
+  document.getElementById('aOrderBumpCampos').style.display = document.getElementById('aOrderBump').value ? 'block' : 'none';
+}
+function adminOrderBumpToggleTipo() {
+  const tipo = document.getElementById('aOrderBumpDescontoTipo').value;
+  document.getElementById('aOrderBumpDescontoLabel').textContent = tipo === 'percentual' ? 'Desconto (%)' : 'Desconto (R$)';
+}
+
+function adminAddAdicionalLinha(nome='', preco='') {
+  const c = document.getElementById('adminAdicionaisContainer');
+  const row = document.createElement('div');
+  row.className = 'adicional-row-admin';
+  row.innerHTML = `<input type="text" placeholder="Nome" value="${nome}" class="a-adic-nome"><input type="number" placeholder="Preço" step="0.01" value="${preco}" class="a-adic-preco"><button type="button" onclick="this.parentElement.remove()">✕</button>`;
+  c.appendChild(row);
+}
+function adminColetarAdicionais() {
+  const rows = document.querySelectorAll('#adminAdicionaisContainer .adicional-row-admin');
+  const out = [];
+  rows.forEach(r => {
+    const nome = r.querySelector('.a-adic-nome').value.trim();
+    const preco = parseFloat(r.querySelector('.a-adic-preco').value) || 0;
+    if (nome) out.push({ id:'ad_'+Date.now()+'_'+Math.random().toString(36).slice(2,6), nome, preco });
+  });
+  return out;
+}
+
+function adminNovoProduto() { adminAbrirModalProduto(null); }
+function adminEditarProduto(idx) { adminAbrirModalProduto(idx); }
+
+/** Abre o modal já preenchido com os dados de um produto existente, mas em modo
+ * "criação" — ao salvar, gera um produto novo em vez de sobrescrever o original.
+ * Poupa o trabalho de digitar tudo de novo quando os produtos são parecidos. */
+function adminDuplicarProduto(idx) {
+  adminAbrirModalProduto(idx, /* comoNovoDuplicado */ true);
+}
+
+function adminAbrirModalProduto(idx, comoNovoDuplicado) {
+  // No modo duplicado, carrega os dados do produto em idx, mas trata como "novo"
+  // (sem editar o original) — _editandoProdutoIdx fica null pra salvar como item novo.
+  _editandoProdutoIdx = comoNovoDuplicado ? null : idx;
+  const original = idx !== null ? produtos[idx] : null;
+  const editando = original ? produtoComModelo(original) : null;
+  adminPopularSelecaoModelo();
+  _fotosGaleriaAdmin = editando ? [...(editando.fotos || (editando.foto ? [editando.foto] : []))] : [];
+  adminRenderFotosGaleria();
+
+  if (editando) {
+    const p = editando;
+    document.getElementById('adminModalProdutoTitle').textContent = comoNovoDuplicado ? 'Duplicar Produto' : 'Editar Produto';
+    document.getElementById('aNome').value = comoNovoDuplicado && !p.modeloId ? (p.nome ? p.nome + ' (Cópia)' : '') : (p.nome || '');
+    document.getElementById('aCategoria').value = p.categoria || 'Aniversário';
+    document.getElementById('aPreco').value = p.preco || '';
+    document.getElementById('aDescricao').value = p.descricao || '';
+  document.getElementById('aLinkModelo').value = p.linkModelo || '';
+    document.getElementById('aSobConsulta').checked = !!p.sobConsulta;
+    document.getElementById('aTemaInput').value = p.temaNome || '';
+    document.getElementById('aTemaId').value = p.temaId || '';
+    document.getElementById('aModelo').value = p.modeloId || '';
+    document.getElementById('aPromoAtiva').checked = !!p.promoAtiva;
+    document.getElementById('aPromoTipo').value = p.promoTipo || 'percentual';
+    document.getElementById('aPromoValor').value = p.promoValor || '';
+  } else {
+    document.getElementById('adminModalProdutoTitle').textContent = 'Novo Produto';
+    ['aNome','aPreco','aDescricao','aLinkModelo','aTemaInput','aTemaId','aPromoValor'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('aCategoria').value = 'Aniversário';
+    document.getElementById('aSobConsulta').checked = false;
+    document.getElementById('aModelo').value = '';
+    document.getElementById('aPromoAtiva').checked = false;
+    document.getElementById('aPromoTipo').value = 'percentual';
+  }
+  adminAtualizarCamposModelo(); adminToggleSobConsulta(); adminTogglePromo(); adminTogglePromoTipo();
+  document.getElementById('adminModalProduto').classList.add('open');
+}
+
+async function adminSalvarProduto() {
+  const temaId = document.getElementById('aTemaId').value || null;
+  const temaNomeDigitado = document.getElementById('aTemaInput').value.trim();
+  const tema = temasSite.find(t => t.id === temaId && t.nome === temaNomeDigitado);
+  const temaValido = !!tema;
+  const modelo = modelosSite.find(m => m.id === document.getElementById('aModelo').value);
+  if (modelo && !temaValido) { showToast('Selecione um tema cadastrado para gerar o título automaticamente.', 'error'); return; }
+  if (modelo && (modelo.preco <= 0 || !modelo.descricao)) { showToast('Configure preço e descrição do modelo na aba Modelos.', 'error'); return; }
+
+  const sobConsulta = modelo ? false : document.getElementById('aSobConsulta').checked;
+  const preco = modelo ? Number(modelo.preco) : (sobConsulta ? 0 : (parseFloat(document.getElementById('aPreco').value) || 0));
+  const nome = modelo ? `${modelo.nome} - ${tema.nome}` : document.getElementById('aNome').value.trim();
+  if (!nome) { showToast('Preencha o nome','error'); return; }
+  if (!sobConsulta && preco <= 0) { showToast('Informe um preço válido','error'); return; }
+
+  const id = _editandoProdutoIdx !== null ? produtos[_editandoProdutoIdx].id : 'ps_' + Date.now();
+  const anterior = _editandoProdutoIdx !== null ? produtos[_editandoProdutoIdx] : null;
+  const promoIndividualAtiva = modelo
+    ? (modelo.promoConflito ? !!anterior?.promoAtiva : !!modelo.promoAtiva)
+    : document.getElementById('aPromoAtiva').checked;
+  const promoTipo = modelo
+    ? (modelo.promoConflito ? (anterior?.promoTipo || 'fixo') : 'fixo')
+    : document.getElementById('aPromoTipo').value;
+  const promoValor = modelo
+    ? (modelo.promoConflito ? (Number(anterior?.promoValor)||0) : (modelo.promoAtiva ? Math.max(0, Number(modelo.preco)-Number(modelo.promoPreco)) : 0))
+    : (parseFloat(document.getElementById('aPromoValor').value) || 0);
+  const produtoData = {
+    ...(anterior || {}),
+    id, nome,
+    categoria: document.getElementById('aCategoria').value,
+    preco, sobConsulta,
+    descricao: modelo ? modelo.descricao : document.getElementById('aDescricao').value.trim(),
+    fotos: [..._fotosGaleriaAdmin],
+  linkModelo: document.getElementById('aLinkModelo').value.trim(),
+    foto: _fotosGaleriaAdmin[0] || null,
+    temaId: temaValido ? tema.id : (modelo ? null : null),
+    temaNome: temaValido ? tema.nome : (modelo ? null : null),
+    modeloId: modelo?.id || null,
+    modelo: modelo?.nome || null,
+    promoAtiva: promoIndividualAtiva,
+    promoTipo,
+    promoValor,
+  };
+
+  if (_editandoProdutoIdx !== null) produtos[_editandoProdutoIdx] = produtoData;
+  else produtos.push(produtoData);
+
+  try { await salvarProdutosSite(); }
+  catch(e) {
+    if (_editandoProdutoIdx !== null) produtos[_editandoProdutoIdx] = anterior;
+    else produtos.pop();
+    showToast('Não foi possível salvar o produto.', 'error');
+    console.error(e);
+    return;
+  }
+  adminRenderProdutos();
+  adminFecharModal('adminModalProduto');
+  showToast('Produto salvo ✓','success');
+}
+
+async function adminExcluirProduto(idx) {
+  if (!confirm(`Excluir "${produtos[idx].nome}"?`)) return;
+  produtos.splice(idx,1);
+  try { await salvarProdutosSite(); } catch(e) {}
+  adminRenderProdutos();
+  showToast('Produto excluído','error');
+}
+
+
+// ── PEDIDOS (gravados pela loja em pedidos_pendentes) ────────────────────────
+let _pedidosAdmin = [];
+async function adminCarregarPedidos() {
+  const box = document.getElementById('adminPedidosLista');
+  try {
+    const s = await db.collection('pedidos_pendentes').get();
+    _pedidosAdmin = s.docs.map(d => ({ ...d.data(), _id: d.id }));
+    const ts = x => x ? (Date.parse(x) || (x.seconds ? x.seconds * 1000 : 0)) : 0;
+    _pedidosAdmin.sort((a, b) => ts(b.criadoEm) - ts(a.criadoEm));
+    box.innerHTML = _pedidosAdmin.length ? _pedidosAdmin.map((p, i) => {
+      const itens = (p.itens || []).map(x => escaparHTMLCatalogo(x.nome || '')).filter(Boolean).join(', ');
+      const tel = String(p.whatsapp || '').replace(/\D/g, '');
+      const quando = ts(p.criadoEm) ? new Date(ts(p.criadoEm)).toLocaleString('pt-BR') : '';
+      const ok = p.status === 'confirmado';
+      return `<div style="background:#fff;border:1px solid #F0D6D3;border-radius:12px;padding:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div style="flex:1;min-width:200px;"><b>${escaparHTMLCatalogo(p.nomeComprador || p.nome || 'Cliente')}</b>
+        <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:${ok ? '#d4f0e4' : '#FBE3E4'};margin-left:6px;">${ok ? 'Confirmado' : 'Novo'}</span>
+        <div style="font-size:13px;opacity:.8;">${itens || 'Sem itens'} · ${BRL(p.valorTotal || p.total || 0)}${quando ? ' · ' + quando : ''}</div></div>
+        ${tel ? `<a href="https://wa.me/${tel.startsWith('55') ? tel : '55' + tel}" target="_blank" rel="noopener" style="padding:7px 12px;border:1.5px solid #F0D6D3;border-radius:9px;font-size:13px;font-weight:600;">WhatsApp</a>` : ''}
+        ${ok ? '' : `<button onclick="adminPedidoAcao('ok',${i})" style="padding:7px 12px;border:0;border-radius:9px;background:#D2737F;color:#fff;font-weight:700;">Confirmar</button>`}
+        <button onclick="adminPedidoAcao('del',${i})" style="padding:7px 12px;border:1.5px solid #e84040;border-radius:9px;background:#fff;color:#e84040;font-weight:700;">Excluir</button></div>`;
+    }).join('') : '<div style="padding:30px;text-align:center;opacity:.7;">Nenhum pedido ainda. Os pedidos feitos na loja aparecem aqui.</div>';
+  } catch (e) { box.innerHTML = '<div style="padding:20px;">Não foi possível carregar os pedidos.</div>'; }
+}
+async function adminPedidoAcao(acao, i) {
+  const p = _pedidosAdmin[i]; if (!p) return;
+  try {
+    if (acao === 'ok') await db.collection('pedidos_pendentes').doc(p._id).update({ status: 'confirmado' });
+    if (acao === 'del') { if (!confirm('Excluir este pedido?')) return; await db.collection('pedidos_pendentes').doc(p._id).delete(); }
+    adminCarregarPedidos();
+  } catch (e) { showToast('Não foi possível atualizar o pedido.', 'error'); }
+}
+
+// ── TEMAS ────────────────────────────────────────────────────────────────────
+function adminRenderTemas() {
+  const grid = document.getElementById('adminTemasGrid');
+  const busca=normalizarTextoBusca(document.getElementById('adminBuscaTema')?.value||'');
+  if (!temasSite.length) { grid.innerHTML = '<p style="color:#AE8F86;font-size:12.5px;">Nenhum tema cadastrado.</p>'; return; }
+  const filtrados=temasSite.map((tema,idx)=>({tema,idx})).filter(({tema})=>!busca||normalizarTextoBusca(tema.nome).includes(busca));
+  if (!filtrados.length) { grid.innerHTML = '<p style="color:#AE8F86;font-size:12.5px;">Nenhum tema encontrado.</p>'; return; }
+  grid.innerHTML = filtrados.map(({tema:t,idx}) => {
+    const produtoComImagem=produtos.find(p=>(p.temaId===t.id||normalizarTextoBusca(p.temaNome)===normalizarTextoBusca(t.nome))&&imagemProdutoParaTema(p));
+    const imagem=imagemProdutoParaTema({ foto:t.foto }) || (produtoComImagem?imagemProdutoParaTema(produtoComImagem):null);
+    const thumb=adminPlaceholderFoto({ nome:t.nome }, imagem, false, '🎨');
+    return `
+    <div class="admin-card-item">
+      <div class="admin-card-thumb">${thumb}</div>
+      <div class="admin-card-info">
+        <div class="admin-card-nome">${t.nome}</div>
+        <div class="admin-card-sub">${t.ativo === false ? '⏸ Tema pausado · ' : ''}${(t.palavrasChave && t.palavrasChave.length) ? t.palavrasChave.join(', ') : '<em style="color:#c0b0b5;">sem palavras-chave</em>'}</div>
+        <div class="admin-card-actions">
+          <button onclick="adminEditarTema(${idx})">Editar</button>
+          <button onclick="adminToggleTema('${t.id}')">${t.ativo === false ? '▶ Reativar' : '⏸ Pausar'}</button>
+          <button onclick="adminExcluirTema(${idx})">Excluir</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+function adminNovoTema() {
+  _editandoTemaIdx = null;
+  document.getElementById('adminModalTemaTitle').textContent='Novo Tema';
+  document.getElementById('atNome').value='';
+  document.getElementById('atPalavrasChave').value='';
+  document.getElementById('atFotoUrl').value='';
+  document.getElementById('atFotoArquivo').value='';
+  document.getElementById('atFotoUploadStatus').textContent='Sem imagem própria, a loja usa uma imagem dos convites do tema.';
+  adminPreviewTemaFoto();
+  document.getElementById('adminModalTema').classList.add('open');
+}
+function adminEditarTema(idx) {
+  _editandoTemaIdx = idx;
+  document.getElementById('adminModalTemaTitle').textContent='Editar Tema';
+  document.getElementById('atNome').value = temasSite[idx].nome;
+  document.getElementById('atPalavrasChave').value = (temasSite[idx].palavrasChave || []).join(', ');
+  document.getElementById('atFotoUrl').value = temasSite[idx].foto || '';
+  document.getElementById('atFotoArquivo').value = '';
+  document.getElementById('atFotoUploadStatus').textContent = temasSite[idx].foto ? 'Imagem própria cadastrada.' : 'Sem imagem própria, a loja usa uma imagem dos convites do tema.';
+  adminPreviewTemaFoto();
+  document.getElementById('adminModalTema').classList.add('open');
+}
+function adminPreviewTemaFoto() {
+  const arquivo = document.getElementById('atFotoArquivo')?.files[0];
+  const url = arquivo ? URL.createObjectURL(arquivo) : document.getElementById('atFotoUrl')?.value.trim();
+  const preview = document.getElementById('atFotoPreview');
+  if (preview) preview.innerHTML = url ? `<img src="${escaparHTMLCatalogo(url)}" alt="Prévia da imagem do tema" style="width:90px;height:90px;object-fit:cover;border-radius:12px;">` : '<span style="font-size:11px;color:#AE8F86;">Sem imagem própria (fallback dos convites).</span>';
+}
+function adminRemoverFotoTema() {
+  document.getElementById('atFotoUrl').value = '';
+  document.getElementById('atFotoArquivo').value = '';
+  document.getElementById('atFotoUploadStatus').textContent = 'Imagem própria removida; o fallback dos convites será usado.';
+  adminPreviewTemaFoto();
+}
+async function adminEnviarFotoTema() {
+  const input = document.getElementById('atFotoArquivo');
+  const botao = document.getElementById('btnUploadTemaFoto');
+  const status = document.getElementById('atFotoUploadStatus');
+  if (!input.files[0]) { showToast('Selecione uma imagem para o tema.','error'); return; }
+  botao.disabled = true;
+  try {
+    const url = await adminUploadImagemCloudinary(input.files[0], p => status.textContent = `Enviando imagem do tema... ${p}%`);
+    document.getElementById('atFotoUrl').value = url;
+    input.value = '';
+    status.textContent = 'Imagem enviada ✓';
+    adminPreviewTemaFoto();
+  } catch(e) { status.textContent = `Erro: ${e.message}`; showToast(e.message,'error'); }
+  finally { botao.disabled = false; }
+}
+async function adminSalvarTema() {
+  const nome = document.getElementById('atNome').value.trim();
+  if (!nome) { showToast('Preencha o nome do tema','error'); return; }
+  const palavrasChave = document.getElementById('atPalavrasChave').value
+    .split(',').map(p => p.trim().toLowerCase()).filter(Boolean);
+  const foto = document.getElementById('atFotoUrl').value.trim() || null;
+  const estadoAnterior = JSON.parse(JSON.stringify(temasSite));
+  if (_editandoTemaIdx !== null) {
+    temasSite[_editandoTemaIdx].nome = nome;
+    temasSite[_editandoTemaIdx].palavrasChave = palavrasChave;
+    temasSite[_editandoTemaIdx].foto = foto;
+  } else {
+    temasSite.push({ id: 'tema_'+Date.now(), nome, palavrasChave, foto, ativo:true });
+  }
+  try { await salvarTemasRemote(); }
+  catch (e) { temasSite = estadoAnterior; showToast('Não foi possível salvar o tema.', 'error'); return; }
+  adminRenderTemas();
+  renderTemasLoja();
+  renderCategorias();
+  renderCatalogo();
+  adminFecharModal('adminModalTema');
+  showToast('Tema salvo ✓','success');
+}
+async function adminToggleTema(id) {
+  const tema = temasSite.find(t => t.id === id);
+  if (!tema) return;
+  tema.ativo = tema.ativo === false;
+  try {
+    await salvarTemasRemote();
+    adminRenderTemas();
+    renderCategorias();
+    renderCatalogo();
+    showToast(tema.ativo ? 'Tema reativado; produtos publicados ✓' : 'Tema pausado; produtos ocultos do catálogo', tema.ativo ? 'success' : '');
+  } catch (e) {
+    tema.ativo = !tema.ativo;
+    showToast('Não foi possível atualizar o tema.', 'error');
+  }
+}
+async function adminExcluirTema(idx) {
+  const tema = temasSite[idx];
+  if (!tema) return;
+  const nomeNormalizado = textoChaveCatalogo(tema.nome);
+  const temasComMesmoNome = temasSite.filter(t => textoChaveCatalogo(t.nome) === nomeNormalizado);
+  const pertenceAoTema = p => {
+    if (p.temaId === tema.id) return true;
+    if (p.temaId && temasSite.some(t => t.id === p.temaId)) return false;
+    if (textoChaveCatalogo(p.temaNome) === nomeNormalizado) return temasComMesmoNome.length === 1;
+    return temaDoProduto(p)?.id === tema.id;
+  };
+  const vinculados = produtos.filter(pertenceAoTema);
+  const ambiguos = produtos.filter(p => {
+    if (p.temaId && temasSite.some(t => t.id === p.temaId)) return false;
+    return textoChaveCatalogo(p.temaNome) === nomeNormalizado && temasComMesmoNome.length > 1;
+  }).length;
+  const avisoAmbiguos = ambiguos ? ` ${ambiguos} produto(s) com vínculo ambíguo serão preservados para revisão.` : '';
+  if (!confirm(`Excluir o tema "${tema.nome}" e também ${vinculados.length} produto(s) vinculado(s)?${avisoAmbiguos} Essa ação não pode ser desfeita.`)) return;
+  const temasAtualizados = temasSite.filter(t => t.id !== tema.id);
+  const produtosAtualizados = produtos.filter(p => !pertenceAoTema(p));
+  const idsRestantes = new Set(produtosAtualizados.map(p => p.id));
+  const adicionaisAtualizados = adicionaisGlobais.filter(id => idsRestantes.has(id));
+  const crossSellAtualizado = { ...ofertaCrossSellGlobal };
+  if (crossSellAtualizado.produtoId && !idsRestantes.has(crossSellAtualizado.produtoId)) crossSellAtualizado.produtoId = '';
+  const batch = db.batch();
+  batch.set(db.collection('config').doc('temasSite'), { data:JSON.stringify(temasAtualizados) }, { merge:true });
+  batch.set(db.collection('config').doc('produtosSite'), {
+    data:JSON.stringify(produtosAtualizados),
+    adicionaisGlobais:adicionaisAtualizados,
+    crossSellGlobal:crossSellAtualizado,
+  }, { merge:true });
+  try {
+    await batch.commit();
+    temasSite = temasAtualizados;
+    produtos = produtosAtualizados;
+    adicionaisGlobais = adicionaisAtualizados;
+    ofertaCrossSellGlobal = crossSellAtualizado;
+  } catch (e) {
+    showToast('Não foi possível excluir o tema e seus produtos.', 'error');
+    return;
+  }
+  adminRenderTemas();
+  adminRenderProdutos();
+  adminCarregarOfertasGlobais();
+  renderCategorias();
+  renderCatalogo();
+  showToast(`Tema e ${vinculados.length} produto(s) excluído(s)`, 'success');
+}
+
+// ── BANNERS ──────────────────────────────────────────────────────────────────
+function adminRenderBanners() {
+  const grid = document.getElementById('adminBannersGrid');
+  if (!bannersSite.length) { grid.innerHTML = '<p style="color:#AE8F86;font-size:12.5px;">Nenhum banner cadastrado.</p>'; return; }
+  grid.innerHTML = bannersSite.map((b, idx) => `
+    <div class="admin-card-item">
+      <div class="admin-card-thumb">${b.foto ? `<img src="${b.foto}">` : '📣'}</div>
+      <div class="admin-card-info">
+        <div class="admin-card-nome">${b.titulo||'(sem título)'}</div>
+        <div class="admin-card-sub">${b.tipoDestino==='produto'?'→ produto':b.tipoDestino==='pesquisa'?'⌕ '+(b.destino||'pesquisa sem termo'):'→ '+ (b.destino||'—')}</div>
+        <div class="admin-card-actions">
+          <button onclick="adminEditarBanner(${idx})">Editar</button>
+          <button onclick="adminExcluirBanner(${idx})">Excluir</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+function adminBannerDestinoChange() {
+  const tipo = document.getElementById('abTipoDestino').value;
+  const sel = document.getElementById('abDestino');
+  const label = document.getElementById('abDestinoLabel');
+  const wrapPesquisa = document.getElementById('abPesquisaWrap');
+  const wrapSelect = document.getElementById('abDestinoSelectWrap');
+  wrapPesquisa.style.display = tipo === 'pesquisa' ? '' : 'none';
+  wrapSelect.style.display = tipo === 'pesquisa' ? 'none' : '';
+  if (tipo === 'pesquisa') {
+    label.textContent = 'Pesquisa';
+    sel.innerHTML = '';
+    return;
+  }
+  if (tipo === 'categoria') {
+    label.textContent = 'Categoria';
+    const cats = [...new Set(produtos.map(p=>p.categoria).filter(Boolean))];
+    sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+  } else {
+    label.textContent = 'Produto';
+    sel.innerHTML = produtos.map(produtoComModelo).map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
+  }
+}
+function adminPreviewBannerFoto() {
+  const arquivo = document.getElementById('abFotoArquivo')?.files[0];
+  const url = arquivo ? URL.createObjectURL(arquivo) : document.getElementById('abFotoUrl').value.trim();
+  document.getElementById('abFotoPreview').innerHTML = url ? `<img src="${url}" alt="Prévia do banner" style="max-width:100%;max-height:130px;object-fit:cover;border-radius:8px;">` : '';
+}
+async function adminEnviarFotoBanner() {
+  const input = document.getElementById('abFotoArquivo');
+  const botao = document.getElementById('btnUploadBannerFoto');
+  const status = document.getElementById('abFotoUploadStatus');
+  if (!input.files[0]) { showToast('Selecione uma imagem para o banner','error'); return; }
+  botao.disabled = true;
+  try {
+    const url = await adminUploadImagemCloudinary(input.files[0], p => status.textContent = `Enviando banner... ${p}%`);
+    document.getElementById('abFotoUrl').value = url;
+    input.value = '';
+    status.textContent = 'Imagem enviada ✓';
+    adminPreviewBannerFoto();
+  } catch(e) { status.textContent = `Erro: ${e.message}`; showToast(e.message,'error'); }
+  finally { botao.disabled = false; }
+}
+function adminNovoBanner() { _editandoBannerIdx = null; document.getElementById('adminModalBannerTitle').textContent='Novo Banner'; ['abFotoUrl','abTag','abTitulo','abSubtitulo','abDestinoPesquisa'].forEach(id=>document.getElementById(id).value=''); document.getElementById('abFotoArquivo').value=''; document.getElementById('abFotoUploadStatus').textContent=''; adminPreviewBannerFoto(); document.getElementById('abTipoDestino').value='categoria'; adminBannerDestinoChange(); document.getElementById('adminModalBanner').classList.add('open'); }
+function adminEditarBanner(idx) {
+  _editandoBannerIdx = idx;
+  const b = bannersSite[idx];
+  document.getElementById('adminModalBannerTitle').textContent='Editar Banner';
+  document.getElementById('abFotoUrl').value = b.foto||'';
+  document.getElementById('abFotoArquivo').value = '';
+  document.getElementById('abFotoUploadStatus').textContent = '';
+  adminPreviewBannerFoto();
+  document.getElementById('abTag').value = b.tag||'';
+  document.getElementById('abTitulo').value = b.titulo||'';
+  document.getElementById('abSubtitulo').value = b.subtitulo||'';
+  document.getElementById('abTipoDestino').value = b.tipoDestino||'categoria';
+  document.getElementById('abDestinoPesquisa').value = b.tipoDestino === 'pesquisa' ? (b.destino||'') : '';
+  adminBannerDestinoChange();
+  if (b.tipoDestino !== 'pesquisa') document.getElementById('abDestino').value = b.destino||'';
+  document.getElementById('adminModalBanner').classList.add('open');
+}
+async function adminSalvarBanner() {
+  const titulo = document.getElementById('abTitulo').value.trim();
+  const id = _editandoBannerIdx !== null ? bannersSite[_editandoBannerIdx].id : 'bn_'+Date.now();
+  const tipoDestino = document.getElementById('abTipoDestino').value;
+  const destino = tipoDestino === 'pesquisa' ? document.getElementById('abDestinoPesquisa').value.trim() : document.getElementById('abDestino').value;
+  if (tipoDestino === 'pesquisa' && !destino) { showToast('Informe o termo da pesquisa.','error'); return; }
+  const data = {
+    id, foto: document.getElementById('abFotoUrl').value.trim()||null,
+    tag: document.getElementById('abTag').value.trim(),
+    titulo, subtitulo: document.getElementById('abSubtitulo').value.trim(),
+    tipoDestino,
+    destino,
+  };
+  if (_editandoBannerIdx !== null) bannersSite[_editandoBannerIdx] = data;
+  else bannersSite.push(data);
+  await salvarBannersRemote();
+  adminRenderBanners();
+  adminFecharModal('adminModalBanner');
+  showToast('Banner salvo ✓','success');
+}
+async function adminExcluirBanner(idx) {
+  if (!confirm('Excluir este banner?')) return;
+  bannersSite.splice(idx,1);
+  await salvarBannersRemote();
+  adminRenderBanners();
+  showToast('Banner excluído','error');
+}
+
 function renderBannersPublicos() {
   const carrossel = document.getElementById('bannerCarrossel');
   if (!carrossel || !bannersSite.length) return; // mantém os banners padrão antigos se não houver cadastro
@@ -2589,6 +4283,7 @@ function renderBannersPublicos() {
   });
   initBannerCarrossel();
 }
+
 function abrirDestinoBanner(banner) {
   if (!banner) return;
   if (banner.tipoDestino === 'pesquisa') {
@@ -2607,7 +4302,9 @@ function abrirDestinoBanner(banner) {
   }
   if (banner.destino) window.location.href = banner.destino;
 }
-carregarLogoSite();
+
+checarAcessoAdmin();
+carregarLogoAdmin();
 configurarGestoVoltarProduto();
 document.addEventListener('keydown', evento => { if (evento.key === 'Escape') fecharZoomMidiaProduto(); });
 </script>
