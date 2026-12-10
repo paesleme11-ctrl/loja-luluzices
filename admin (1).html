@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#D2737F">
-<title>Lu Conviteira — Convites Digitais</title>
+<title>Painel · Lu Conviteira</title>
+<meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://firestore.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -1335,7 +1336,7 @@ let primeiraAplicacao = true;
 
 /** Otimiza imagens do Cloudinary (formato/qualidade automáticos + largura certa). Vídeos ficam intactos. */
 /** No painel admin (?painel=...) a loja pública que fica por baixo não baixa nenhuma imagem de produto/tema/banner */
-const MODO_ADMIN = !!new URLSearchParams(location.search).get('painel');
+const MODO_ADMIN = true;   // painel sempre ativo nesta página (não carrega fotos sozinho)
 
 function otimizarImg(url, w = 500) {
   if (!url || typeof url !== 'string' || !url.includes('res.cloudinary.com') || !url.includes('/image/upload/') || url.includes('/image/upload/f_auto')) return url;
@@ -2940,7 +2941,7 @@ let _editandoBannerIdx = null;
 
 function checarAcessoAdmin() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('painel') === ADMIN_URL_KEY) {
+  if (true) {   // página exclusiva do painel; o acesso é protegido pelo login do Firebase
     document.getElementById('adminOverlay').style.display = 'block';
     // Se já existir uma sessão válida (login anterior não expirado), pula a tela de senha
     auth.onAuthStateChanged(user => {
