@@ -5809,41 +5809,73 @@ function mensagemErroUploadRsvp(erro) {
   return erro?.message || 'Não foi possível enviar a imagem.';
 }
 
+// ── Envio de imagens para o GitHub (substitui o Cloudinary nos formulários de evento/RSVP) ──
+const GH_UPLOAD = { owner: 'paesleme11-ctrl', repo: 'loja-luluzices', branch: 'main', dir: 'rsvp/img' };
+
+function comprimirImagemGH(arquivo, larguraMax = 1600) {
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(arquivo);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const w = Math.min(larguraMax, img.width), h = Math.round(img.height * w / img.width);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      c.toBlob(b => {
+        if (b && b.type === 'image/webp') return ok(b);
+        // navegadores sem WebP (Safari antigo): JPEG com fundo branco
+        const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+        const x = c2.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+        c2.toBlob(j => j ? ok(j) : no(new Error('Não foi possível comprimir a imagem.')), 'image/jpeg', 0.86);
+      }, 'image/webp', 0.85);
+    };
+    img.onerror = () => no(new Error('Arquivo de imagem inválido.'));
+    img.src = url;
+  });
+}
+
+function blobParaBase64GH(blob) {
+  return new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(blob); });
+}
+
+async function enviarImagemGitHub(arquivo, nomeBase, aoProgredir) {
+  let token = localStorage.getItem('gh_token');
+  if (!token) {
+    token = (prompt('Cole o token do GitHub (permissão Contents: Read and write no repositório). Ele fica salvo só neste navegador:') || '').trim();
+    if (!token) throw new Error('Envio cancelado: falta o token do GitHub.');
+    localStorage.setItem('gh_token', token);
+  }
+  if (aoProgredir) aoProgredir(10);
+  const blob = await comprimirImagemGH(arquivo);
+  if (aoProgredir) aoProgredir(40);
+  const slug = String(nomeBase || 'imagem').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'imagem';
+  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  const caminho = `${GH_UPLOAD.dir}/${Date.now()}-${slug}.${ext}`;
+  const r = await fetch(`https://api.github.com/repos/${GH_UPLOAD.owner}/${GH_UPLOAD.repo}/contents/${caminho}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+    body: JSON.stringify({ message: `Imagem: ${slug}`, content: await blobParaBase64GH(blob), branch: GH_UPLOAD.branch })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401) localStorage.removeItem('gh_token');
+    throw new Error('GitHub recusou o envio: ' + (j.message || r.status) + (r.status === 401 ? ' (token inválido; será pedido de novo)' : ''));
+  }
+  if (aoProgredir) aoProgredir(100);
+  // Endereço fixo no commit recém-criado (CDN gratuito jsDelivr): disponível na hora, sem esperar a publicação do GitHub Pages
+  return `https://cdn.jsdelivr.net/gh/${GH_UPLOAD.owner}/${GH_UPLOAD.repo}@${j.commit.sha}/${caminho}`;
+}
+
 function uploadImagemRsvp(tipo, eventId) {
   const input = document.getElementById(`rsvp-file-${tipo}`);
   const arquivo = input.files[0];
   const urlAtual = document.getElementById(`rsvp-f-${tipo}-url`).value.trim();
   if (!arquivo) return Promise.resolve(urlAtual);
   if (!arquivo.type.startsWith('image/')) return Promise.reject(new Error('Selecione um arquivo de imagem válido.'));
-  if (arquivo.size > 10 * 1024 * 1024) return Promise.reject(new Error('Cada imagem deve ter no máximo 10 MB.'));
-
-  const dados = new FormData();
-  dados.append('file', arquivo);
-  dados.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
-
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`);
-    xhr.timeout = 90000;
-    xhr.upload.onprogress = evento => {
-      if (!evento.lengthComputable) return;
-      const porcentagem = Math.round(evento.loaded / evento.total * 100);
-      const nomeTipo = { cover: 'capa', bg: 'fundo', logo: 'logo' }[tipo] || tipo;
-      document.getElementById('rsvp-form-msg').innerHTML = `<p style="color:var(--ink-muted);font-size:13px">Enviando ${nomeTipo} (${porcentagem}%)...</p>`;
-    };
-    xhr.onload = () => {
-      let resposta = {};
-      try { resposta = JSON.parse(xhr.responseText || '{}'); } catch {}
-      if (xhr.status >= 200 && xhr.status < 300 && resposta.secure_url) {
-        resolve(resposta.secure_url);
-      } else {
-        reject(new Error(resposta.error?.message || `Cloudinary respondeu com erro HTTP ${xhr.status}. Confira se o preset '${CLOUDINARY_UPLOAD_PRESET}' está configurado como Unsigned.`));
-      }
-    };
-    xhr.onerror = () => reject(new Error('Falha de rede ao enviar imagem ao Cloudinary.'));
-    xhr.ontimeout = () => reject(new Error(`O envio da imagem ${tipo} passou de 90 segundos.`));
-    xhr.onabort = () => reject(new Error(`O envio da imagem ${tipo} foi cancelado.`));
-    xhr.send(dados);
+  if (arquivo.size > 15 * 1024 * 1024) return Promise.reject(new Error('Cada imagem deve ter no máximo 15 MB.'));
+  const nomeTipo = { cover: 'capa', bg: 'fundo', logo: 'logo' }[tipo] || tipo;
+  return enviarImagemGitHub(arquivo, `${eventId}-${tipo}`, pct => {
+    document.getElementById('rsvp-form-msg').innerHTML = `<p style="color:var(--ink-muted);font-size:13px">Enviando ${nomeTipo} (${pct}%)...</p>`;
   });
 }
 
