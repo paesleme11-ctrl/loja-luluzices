@@ -3303,7 +3303,13 @@ function _comprimirImagem(arquivo) {
       const w = Math.min(1200, img.width), h = Math.round(img.height * w / img.width);
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       c.getContext('2d').drawImage(img, 0, 0, w, h);
-      c.toBlob(b => b ? ok(b) : no(new Error('Não foi possível comprimir a imagem.')), 'image/webp', 0.84);
+      c.toBlob(b => {
+        if (b && b.type === 'image/webp') return ok(b);
+        // Safari/iPhone antigo não gera WebP: usa JPEG (fundo branco) para o arquivo ser sempre válido
+        const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+        const x = c2.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+        c2.toBlob(j => j ? ok(j) : no(new Error('Não foi possível comprimir a imagem.')), 'image/jpeg', 0.86);
+      }, 'image/webp', 0.84);
     };
     img.onerror = () => no(new Error('Arquivo de imagem inválido.'));
     img.src = URL.createObjectURL(arquivo);
@@ -3326,7 +3332,8 @@ async function adminUploadImagemCloudinary(arquivo, aoProgredir, aceitarVideo = 
   const blob = await _comprimirImagem(arquivo);
   if (aoProgredir) aoProgredir(40);
   const slug = (arquivo.name || 'foto').replace(/\.[^.]+$/, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'foto';
-  const rel = `img/${Date.now()}-${slug}.webp`;
+  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  const rel = `img/${Date.now()}-${slug}.${ext}`;
   const r = await fetch(`https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.dir}/${rel}`, {
     method: 'PUT',
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
@@ -3365,7 +3372,7 @@ async function adminEnviarFotoProduto() {
       enviadas++;
       adminRenderFotosGaleria();
     }
-    status.textContent = `${enviadas} mídia(s) enviada(s) e adicionada(s) à galeria.`;
+    status.textContent = `${enviadas} mídia(s) enviada(s). Último endereço: ${_fotosGaleriaAdmin[_fotosGaleriaAdmin.length - 1]}`;
     showToast(`${enviadas} mídia(s) adicionada(s) ✓`,'success');
   } catch(e) {
     status.textContent = enviadas
@@ -3727,7 +3734,7 @@ function adminVerFoto(el) {
   const url = el.dataset.foto, alvo = el.closest('.admin-ph,.admin-foto-ph');
   if (!url || !alvo) return;
   const img = document.createElement('img');
-  img.alt = ''; img.dataset.orig = url; img.onerror = () => fallbackImg(img);
+  img.alt = ''; img.loading = 'lazy'; img.dataset.orig = url; img.onerror = () => fallbackImg(img);
   img.src = otimizarImg(url, 400);
   alvo.replaceWith(img);
 }
@@ -4308,6 +4315,15 @@ checarAcessoAdmin();
 carregarLogoAdmin();
 configurarGestoVoltarProduto();
 document.addEventListener('keydown', evento => { if (evento.key === 'Escape') fecharZoomMidiaProduto(); });
+
+// As fotos agora ficam no GitHub (grátis): o painel carrega as miniaturas sozinho, sem precisar clicar em "Ver foto"
+let _autoFotosTimer = null;
+new MutationObserver(() => {
+  clearTimeout(_autoFotosTimer);
+  _autoFotosTimer = setTimeout(() => {
+    document.querySelectorAll('#adminOverlay .admin-ph-btn[data-foto], #adminOverlay .admin-foto-ph[data-foto]').forEach(adminVerFoto);
+  }, 150);
+}).observe(document.getElementById('adminOverlay'), { childList: true, subtree: true });
 </script>
 </body>
 </html>
