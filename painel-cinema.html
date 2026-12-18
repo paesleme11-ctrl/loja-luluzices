@@ -7,7 +7,6 @@
 <title>Luluzices — Convites Interativos</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-<!-- Firebase CDN compat (mesmo projeto do sistema de gestão) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -29,31 +28,33 @@
     font-family: 'DM Sans', sans-serif;
     background: var(--cream);
     color: var(--ink);
-    min-height: 100vh;
+    min-height: 100dvh;
     padding-bottom: 48px;
   }
   header {
     background: var(--ink);
     color: #fff;
-    padding: 16px 24px;
+    padding: 14px 18px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 40;
   }
-  header h1 { font-family: 'DM Serif Display', serif; font-size: 22px; }
-  header span { font-size: 11px; color: var(--rose); font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-left: 8px; }
-  .container { max-width: 1180px; margin: 24px auto; padding: 0 18px; display: none; }
+  header h1 { font-family: 'DM Serif Display', serif; font-size: clamp(19px, 4vw, 22px); }
+  header span { font-size: 10px; color: var(--rose); font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; margin-left: 8px; }
+  .container { max-width: 1180px; margin: 20px auto; padding: 0 14px; display: none; }
 
-  /* Gate de login */
   #authGate {
     max-width: 400px;
-    margin: 48px auto;
+    margin: 40px auto;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 24px;
+    padding: 22px;
   }
   #authGate h2 { font-family: 'DM Serif Display', serif; font-size: 22px; margin-bottom: 6px; }
 
@@ -62,10 +63,10 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     overflow: hidden;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
   }
   .card-header {
-    padding: 16px 22px;
+    padding: 14px 18px;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
@@ -74,13 +75,12 @@
     gap: 10px;
   }
   .card-title { font-weight: 600; font-size: 15px; }
-  .card-body { padding: 20px 22px; }
+  .card-body { padding: 18px; }
 
-  .form-row { display: grid; gap: 14px; margin-bottom: 14px; }
-  .form-row.cols-2 { grid-template-columns: 1fr 1fr; }
-  .form-row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
-  .form-group { display: flex; flex-direction: column; gap: 5px; }
-  label { font-size: 12px; font-weight: 600; color: var(--ink-light); text-transform: uppercase; letter-spacing: 0.5px; }
+  .form-row { display: grid; gap: 12px; margin-bottom: 14px; }
+  .form-row.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-group { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  label { font-size: 11px; font-weight: 600; color: var(--ink-light); text-transform: uppercase; letter-spacing: 0.5px; }
   input, select, textarea {
     font-family: 'DM Sans', sans-serif;
     font-size: 14px;
@@ -90,44 +90,47 @@
     color: var(--ink);
     background: #fff;
     outline: none;
+    width: 100%;
   }
   input:focus, select:focus, textarea:focus { border-color: var(--rose); }
   textarea { resize: vertical; min-height: 64px; }
   .muted { font-size: 12px; color: var(--ink-muted); }
 
   .btn {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 9px 16px; border-radius: var(--radius-sm);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 15px; border-radius: var(--radius-sm);
     font-size: 13px; font-weight: 600; cursor: pointer;
     border: none; text-decoration: none;
     font-family: 'DM Sans', sans-serif; transition: 0.15s;
+    white-space: nowrap;
   }
   .btn-primary { background: var(--rose); color: #fff; }
   .btn-primary:hover { background: var(--rose-dark); }
   .btn-ghost { background: transparent; color: var(--ink-light); border: 1.5px solid var(--border); }
   .btn-ghost:hover { border-color: var(--ink-muted); color: var(--ink); }
   .btn-danger { background: #fdeaea; color: var(--red); }
-  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-sm { padding: 6px 11px; font-size: 12px; }
   .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
+  .gh-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+
   /* Mídias */
-  .convite-media-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 12px; }
-  .convite-media-field { padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--cream); }
+  .convite-media-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+  .convite-media-field { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--cream); min-width: 0; }
   .convite-media-field input[type=file] { width: 100%; padding: 6px; font-size: 12px; background: #fff; margin-top: 6px; }
   .convite-media-preview {
-    min-height: 90px; margin-top: 8px;
+    min-height: 96px; margin-top: 8px;
     display: flex; align-items: center; justify-content: center;
     color: var(--ink-muted); font-size: 12px; text-align: center;
     overflow: hidden; border-radius: 8px; background: #fff; border: 1px dashed var(--border);
   }
   .convite-media-preview img, .convite-media-preview video { display: block; max-width: 100%; max-height: 150px; object-fit: contain; }
-
   .video-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .size-ok { color: var(--green); font-weight: 600; font-size: 11px; }
   .size-err { color: var(--red); font-weight: 700; font-size: 11px; }
 
   /* Editor de hotspots */
-  .convite-links-layout { display: grid; grid-template-columns: minmax(280px, 1.1fr) minmax(280px, 0.9fr); gap: 24px; align-items: start; margin-top: 20px; }
+  .convite-links-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(270px, 0.85fr); gap: 20px; align-items: start; margin-top: 20px; }
   .convite-link-row {
     display: grid; grid-template-columns: 1fr 1.3fr 100px auto;
     gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border);
@@ -137,78 +140,85 @@
     margin: 0 auto; overflow: hidden;
     display: flex; align-items: center; justify-content: center;
     border: 2px solid var(--border); border-radius: 14px;
-    background: #16121a; color: #fff; touch-action: pan-y;
+    background: #16121a; color: #fff; touch-action: none;
   }
   .convite-editor-stage > video, .convite-editor-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .btn-pular-video {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    z-index: 5;
-    padding: 6px 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.45);
-    background: rgba(20, 16, 24, 0.65);
-    color: #fff;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    backdrop-filter: blur(4px);
+    position: absolute; top: 12px; right: 12px; z-index: 5;
+    padding: 6px 12px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.45);
+    background: rgba(20,16,24,.72); color: #fff;
+    font-size: 12px; font-weight: 600; cursor: pointer; backdrop-filter: blur(4px);
   }
-  .btn-pular-video:hover { background: rgba(232, 84, 106, 0.9); }
-  .convite-editor-hotspots { position: absolute; inset: 0; pointer-events: none; }
+  .btn-pular-video:hover { background: rgba(232,84,106,.92); }
+  .convite-editor-hotspots { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
   .convite-editor-hotspot {
-    position: absolute; z-index: 3;
+    position: absolute;
     display: flex; align-items: center; justify-content: center;
-    padding: 2px 14px 2px 4px;
+    padding: 2px 14px 2px 6px;
     border: 2px solid var(--purple); border-radius: 8px;
-    background: rgba(124, 58, 237, 0.65); color: #fff;
+    background: rgba(124, 58, 237, 0.68); color: #fff;
     font-size: 10px; font-weight: 700; cursor: grab;
     pointer-events: auto; touch-action: none; user-select: none;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .convite-editor-hotspot.gift {
+    border-color: var(--amber);
+    background: rgba(240, 160, 48, 0.8);
+    color: var(--ink);
   }
   .convite-editor-hotspot.selecionado { border-color: #fbbf24; box-shadow: 0 0 0 2px #fbbf24aa; }
+  .convite-editor-hotspot.gift.selecionado { border-color: #fff; box-shadow: 0 0 0 2px var(--amber); }
   .convite-editor-resize {
-    position: absolute; right: -7px; bottom: -7px; width: 15px; height: 15px;
+    position: absolute; right: -6px; bottom: -6px; width: 16px; height: 16px;
     border: 2px solid #fff; border-radius: 4px; background: var(--purple);
     cursor: nwse-resize; touch-action: none;
   }
+  .convite-editor-hotspot.gift .convite-editor-resize { background: var(--ink); }
 
   /* Lista */
   .convite-list-card {
     display: flex; justify-content: space-between; align-items: center;
     gap: 12px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--border);
   }
-  .badge { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-right: 6px; }
+  .convite-list-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-right: 6px; margin-bottom: 4px; }
   .badge-ativo { background: var(--green-light); color: var(--green); }
   .badge-expirado { background: #fdeaea; color: var(--red); }
   .badge-auto { background: var(--amber-light); color: #9a5f00; }
 
   .toast {
-    position: fixed; bottom: 20px; right: 20px;
-    background: var(--ink); color: #fff; padding: 12px 18px;
+    position: fixed; bottom: 16px; right: 16px; left: 16px; max-width: 420px; margin-left: auto;
+    background: var(--ink); color: #fff; padding: 12px 16px;
     border-radius: var(--radius-sm); font-size: 13px; font-weight: 500;
-    z-index: 9999; opacity: 0; transform: translateY(20px); transition: 0.25s;
+    z-index: 9999; opacity: 0; transform: translateY(16px); transition: 0.25s; pointer-events: none;
   }
   .toast.show { opacity: 1; transform: none; }
   .toast.success { background: var(--green); }
   .toast.error { background: var(--red); }
 
-  /* Config GitHub */
-  .gh-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-  @media (max-width: 960px) {
-    .gh-grid { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 1024px) {
+    .gh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 820px) {
-    .form-row.cols-2, .form-row.cols-3, .convite-media-grid, .convite-links-layout, .gh-grid { grid-template-columns: 1fr; }
+    .form-row.cols-2, .convite-media-grid, .convite-links-layout { grid-template-columns: 1fr; }
     .convite-link-row { grid-template-columns: 1fr 1fr; }
+    .convite-link-row input:nth-child(2) { grid-column: 1 / -1; }
+  }
+  @media (max-width: 560px) {
+    .gh-grid { grid-template-columns: 1fr; }
+    #headerActions { width: 100%; }
+    #headerActions .btn { flex: 1; }
+    .convite-list-actions { width: 100%; }
+    .convite-list-actions .btn { flex: 1; }
+    #buscaConvite { max-width: 100% !important; width: 100%; }
   }
 </style>
 </head>
 <body>
 
 <header>
-  <div style="display:flex;align-items:baseline;">
+  <div style="display:flex;align-items:baseline;flex-wrap:wrap;">
     <h1>Luluzices</h1>
     <span>Convites Interativos</span>
   </div>
@@ -219,7 +229,6 @@
   </div>
 </header>
 
-<!-- TELA DE LOGIN FIREBASE AUTH -->
 <div id="authGate">
   <h2>Entrar no painel</h2>
   <p class="muted" style="margin-bottom:16px;">Use sua conta autorizada do Firebase Authentication.</p>
@@ -231,46 +240,47 @@
     <label>Senha</label>
     <input id="authPassword" type="password" placeholder="••••••••" autocomplete="current-password">
   </div>
-  <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="loginFirebase()">Entrar</button>
+  <button class="btn btn-primary" style="width:100%;" onclick="loginFirebase()">Entrar</button>
   <p id="authErro" class="size-err" style="margin-top:10px;"></p>
 </div>
 
 <div class="container" id="mainContainer">
 
-  <!-- CONFIGURAÇÃO DO GITHUB E PÁGINA DO CLIENTE -->
   <div class="card">
     <div class="card-header">
       <span class="card-title">⚙️ Configuração do GitHub & Página do Cliente</span>
-      <span class="muted" id="ghStatusLabel">Salvo apenas neste navegador</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="muted" id="ghStatusLabel">Local + Firestore</span>
+        <button class="btn btn-ghost btn-sm" onclick="salvarConfigGithub(true)">💾 Gravar config</button>
+      </div>
     </div>
     <div class="card-body">
       <div class="gh-grid">
         <div class="form-group">
           <label>Usuário / Org</label>
-          <input id="ghOwner" placeholder="ex: gustavopaes" onchange="salvarConfigGithub()">
+          <input id="ghOwner" placeholder="ex: gustavopaes" onchange="salvarConfigGithub(true)">
         </div>
         <div class="form-group">
           <label>Repositório</label>
-          <input id="ghRepo" placeholder="ex: luluzices-gestao" onchange="salvarConfigGithub()">
+          <input id="ghRepo" placeholder="ex: luluzices-gestao" onchange="salvarConfigGithub(true)">
         </div>
         <div class="form-group">
           <label>Branch</label>
-          <input id="ghBranch" value="main" onchange="salvarConfigGithub()">
+          <input id="ghBranch" value="main" onchange="salvarConfigGithub(true)">
         </div>
         <div class="form-group">
           <label>Token (PAT - repo)</label>
-          <input id="ghToken" type="password" placeholder="ghp_..." onchange="salvarConfigGithub()">
+          <input id="ghToken" type="password" placeholder="ghp_..." onchange="salvarConfigGithub(true)">
         </div>
         <div class="form-group">
           <label>Arquivo do cliente</label>
-          <input id="clientePage" value="convite-cliente.html" onchange="salvarConfigGithub();renderLista();">
+          <input id="clientePage" value="convite-cliente.html" onchange="salvarConfigGithub(true);renderLista();">
         </div>
       </div>
-      <p class="muted" style="margin-top:8px;">Mídias vão para <code>convites-midias/</code> no GitHub. O link do convidado usa <code>&lt;arquivo do cliente&gt;?c=&lt;id&gt;</code>.</p>
+      <p class="muted" style="margin-top:8px;">Mídias vão para <code>convites-midias/</code> no GitHub. A config é salva no navegador e gravada em <code>config_convites/github</code> (apenas admin).</p>
     </div>
   </div>
 
-  <!-- EDITOR DE CONVITE -->
   <div class="card" id="conviteEditorCard">
     <div class="card-header">
       <span class="card-title" id="editorTitle">💌 Novo convite interativo</span>
@@ -290,29 +300,10 @@
         </div>
       </div>
 
-      <div class="form-row cols-3">
+      <div class="form-row cols-2">
         <div class="form-group">
           <label>Data da festa (define a autodestruição)</label>
           <input id="cData" type="date" onchange="atualizarPreviewExpiracao()">
-        </div>
-        <div class="form-group">
-          <label>Horário</label>
-          <input id="cHora" type="time">
-        </div>
-        <div class="form-group">
-          <label>Local</label>
-          <input id="cLocal" placeholder="Endereço ou salão">
-        </div>
-      </div>
-
-      <div class="form-row cols-2">
-        <div class="form-group">
-          <label>Onde exibir sugestão de presentes</label>
-          <select id="cSuggestionOnde">
-            <option value="video">Apenas no vídeo</option>
-            <option value="capa">Apenas na capa</option>
-            <option value="ambos">Capa e vídeo</option>
-          </select>
         </div>
         <div class="form-group">
           <label>Status</label>
@@ -323,14 +314,21 @@
         </div>
       </div>
 
-      <div class="form-row">
+      <div class="form-row cols-2">
+        <div class="form-group">
+          <label>Onde exibir sugestão de presentes</label>
+          <select id="cSuggestionOnde" onchange="renderEditorStage()">
+            <option value="video">Apenas no vídeo</option>
+            <option value="capa">Apenas na capa</option>
+            <option value="ambos">Capa e vídeo</option>
+          </select>
+        </div>
         <div class="form-group">
           <label>Informações adicionais (opcional)</label>
           <textarea id="cInfo" placeholder="Detalhes que aparecem junto do convite"></textarea>
         </div>
       </div>
 
-      <!-- UPLOAD DE MÍDIAS -->
       <div class="convite-media-grid">
         <div class="convite-media-field">
           <label for="fileCapa">Capa (PNG)</label>
@@ -362,21 +360,23 @@
 
       <div id="uploadStatus" class="muted" style="margin-top:10px;min-height:18px;"></div>
 
-      <!-- LINKS INTERATIVOS E EDITOR 9:16 -->
       <div class="convite-links-layout">
-        <section>
+        <section style="min-width:0;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
             <div>
               <h3 style="font-size:15px;">Links interativos</h3>
-              <p class="muted">Adicione botões e arraste os marcadores no quadro ao lado.</p>
+              <p class="muted">Arraste roxos (links) e dourado (🎁 presentes) no quadro.</p>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="adicionarLink()">+ Adicionar link</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="garantirBotaoPresentes()">🎁 Botão presentes</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="adicionarLink()">+ Adicionar link</button>
+            </div>
           </div>
           <div id="linksEditor"></div>
         </section>
 
-        <section>
-          <h3 style="font-size:15px;margin-bottom:6px;">Editor de posição (9:16)</h3>
+        <section style="min-width:0;">
+          <h3 style="font-size:15px;margin-bottom:6px;text-align:center;">Editor de posição (9:16)</h3>
           <div style="display:flex;gap:8px;justify-content:center;margin-bottom:10px;">
             <button type="button" id="btnModoCapa" class="btn btn-sm btn-ghost" onclick="setModoEditor('capa')">Ver capa</button>
             <button type="button" id="btnModoVideo" class="btn btn-sm btn-primary" onclick="setModoEditor('video')">Ver vídeo</button>
@@ -394,7 +394,6 @@
     </div>
   </div>
 
-  <!-- LISTA DE CONVITES SALVOS -->
   <div class="card">
     <div class="card-header">
       <span class="card-title">📋 Convites salvos</span>
@@ -408,9 +407,6 @@
 <div class="toast" id="toast"></div>
 
 <script>
-// ============================================================
-// CONFIGURAÇÃO DO FIREBASE (mesmo projeto do sistema de gestão)
-// ============================================================
 const firebaseConfig = {
   apiKey: "AIzaSyBXbwnfpPIC9qRLsXRDcIHyGe5DmptYGzM",
   authDomain: "luluzices-4254e.firebaseapp.com",
@@ -423,48 +419,39 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
 
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const COLLECTION = 'convites_interativos';
+const CONFIG_DOC = db.collection('config_convites').doc('github');
 
 let convites = [];
 let linksAtuais = [];
+let giftPosVideo = { x: 38, y: 76, w: 35, h: 10 };
+let giftPosCapa  = { x: 38, y: 80, w: 35, h: 10 };
 let modoEditor = 'video';
+let selecionadoTipo = null;
 let linkSelecionado = -1;
 
-// ============================================================
-// AUTENTICAÇÃO FIREBASE AUTH
-// ============================================================
 async function loginFirebase() {
   const email = document.getElementById('authEmail').value.trim();
   const senha = document.getElementById('authPassword').value;
   const erroEl = document.getElementById('authErro');
   erroEl.textContent = '';
-
-  if (!email || !senha) {
-    erroEl.textContent = 'Preencha e-mail e senha.';
-    return;
-  }
-
-  try {
-    await auth.signInWithEmailAndPassword(email, senha);
-  } catch (e) {
-    erroEl.textContent = 'Falha no login: ' + e.message;
-  }
+  if (!email || !senha) { erroEl.textContent = 'Preencha e-mail e senha.'; return; }
+  try { await auth.signInWithEmailAndPassword(email, senha); }
+  catch (e) { erroEl.textContent = 'Falha no login: ' + e.message; }
 }
 
-async function logoutFirebase() {
-  await auth.signOut();
-}
+async function logoutFirebase() { await auth.signOut(); }
 
-auth.onAuthStateChanged(user => {
+auth.onAuthStateChanged(async user => {
   const gate = document.getElementById('authGate');
   const container = document.getElementById('mainContainer');
   const headerActions = document.getElementById('headerActions');
-
   if (user) {
     gate.style.display = 'none';
     container.style.display = 'block';
     headerActions.style.display = 'flex';
+    await carregarConfigGithub();
     carregarConvites();
   } else {
     gate.style.display = 'block';
@@ -474,9 +461,6 @@ auth.onAuthStateChanged(user => {
   }
 });
 
-// ============================================================
-// UTILITÁRIOS
-// ============================================================
 function showToast(msg, type = '') {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -525,13 +509,9 @@ function copiarLinkConvite(id) {
   );
 }
 
-// ============================================================
-// CONTROLE DE VÍDEO (PULAR VÍDEO)
-// ============================================================
 function pularVideo(videoId) {
   const video = document.getElementById(videoId);
   if (!video) return;
-
   const irParaFinal = () => {
     if (video.duration && isFinite(video.duration)) {
       video.currentTime = Math.max(0, video.duration - 0.05);
@@ -539,19 +519,11 @@ function pularVideo(videoId) {
       video.dispatchEvent(new Event('ended'));
     }
   };
-
-  if (video.readyState >= 1) {
-    irParaFinal();
-  } else {
-    video.addEventListener('loadedmetadata', irParaFinal, { once: true });
-  }
+  if (video.readyState >= 1) irParaFinal();
+  else video.addEventListener('loadedmetadata', irParaFinal, { once: true });
 }
 
-// ============================================================
-// CONFIGURAÇÃO GITHUB (localStorage)
-// ============================================================
-function carregarConfigGithub() {
-  const cfg = JSON.parse(localStorage.getItem('gh_convites_cfg') || '{}');
+function aplicarConfigNosCampos(cfg = {}) {
   if (cfg.owner) document.getElementById('ghOwner').value = cfg.owner;
   if (cfg.repo) document.getElementById('ghRepo').value = cfg.repo;
   if (cfg.branch) document.getElementById('ghBranch').value = cfg.branch;
@@ -559,7 +531,24 @@ function carregarConfigGithub() {
   if (cfg.clientePage) document.getElementById('clientePage').value = cfg.clientePage;
 }
 
-function salvarConfigGithub() {
+async function carregarConfigGithub() {
+  const localCfg = JSON.parse(localStorage.getItem('gh_convites_cfg') || '{}');
+  aplicarConfigNosCampos(localCfg);
+  try {
+    const snap = await CONFIG_DOC.get();
+    if (snap.exists) {
+      const remoteCfg = snap.data() || {};
+      const merged = { ...localCfg, ...remoteCfg };
+      aplicarConfigNosCampos(merged);
+      localStorage.setItem('gh_convites_cfg', JSON.stringify(merged));
+      document.getElementById('ghStatusLabel').textContent = 'Sincronizado (Local + Firestore) ✓';
+    }
+  } catch (e) {
+    console.warn('Config Firestore não carregada:', e);
+  }
+}
+
+async function salvarConfigGithub(showFeedback = false) {
   const cfg = {
     owner: document.getElementById('ghOwner').value.trim(),
     repo: document.getElementById('ghRepo').value.trim(),
@@ -568,7 +557,17 @@ function salvarConfigGithub() {
     clientePage: document.getElementById('clientePage').value.trim() || 'convite-cliente.html'
   };
   localStorage.setItem('gh_convites_cfg', JSON.stringify(cfg));
-  document.getElementById('ghStatusLabel').textContent = 'Configuração salva ✓';
+  document.getElementById('ghStatusLabel').textContent = 'Salvando...';
+  if (auth.currentUser) {
+    try {
+      await CONFIG_DOC.set({ ...cfg, atualizadoEm: new Date().toISOString() }, { merge: true });
+      document.getElementById('ghStatusLabel').textContent = 'Gravado (Local + Firestore) ✓';
+      if (showFeedback) showToast('Configuração gravada ✓', 'success');
+    } catch (e) {
+      document.getElementById('ghStatusLabel').textContent = 'Salvo só no navegador';
+      if (showFeedback) showToast('Salvo só no navegador: ' + e.message, 'error');
+    }
+  }
 }
 
 function getConfigGithub() {
@@ -591,35 +590,17 @@ function fileToBase64(file) {
 
 async function uploadParaGithub(file, caminhoNoRepo) {
   const { owner, repo, branch, token } = getConfigGithub();
-  if (!owner || !repo || !token) {
-    throw new Error('Preencha Usuário, Repositório e Token do GitHub no topo da página.');
-  }
+  if (!owner || !repo || !token) throw new Error('Preencha Usuário, Repositório e Token do GitHub.');
   const content = await fileToBase64(file);
   const url = `https://api.github.com/repos/${owner}/${repo}/contents/${caminhoNoRepo}`;
-
   let sha = null;
-  const check = await fetch(`${url}?ref=${branch}`, {
-    headers: { Authorization: `token ${token}` }
-  });
-  if (check.ok) {
-    const existing = await check.json();
-    sha = existing.sha;
-  }
-
+  const check = await fetch(`${url}?ref=${branch}`, { headers: { Authorization: `token ${token}` } });
+  if (check.ok) { const existing = await check.json(); sha = existing.sha; }
   const res = await fetch(url, {
     method: 'PUT',
-    headers: {
-      Authorization: `token ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      message: `Upload mídia convite: ${caminhoNoRepo}`,
-      content,
-      branch,
-      ...(sha ? { sha } : {})
-    })
+    headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: `Upload mídia convite: ${caminhoNoRepo}`, content, branch, ...(sha ? { sha } : {}) })
   });
-
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || `Erro no upload para o GitHub (${res.status})`);
@@ -641,9 +622,6 @@ async function removerDoGithub(caminhoNoRepo) {
   });
 }
 
-// ============================================================
-// PREVIEW E VALIDAÇÃO DE MÍDIAS (LIMITE 50 MB)
-// ============================================================
 function previewMidia(tipo) {
   const input = document.getElementById(tipo === 'capa' ? 'fileCapa' : 'filePresentes');
   const box = document.getElementById(tipo === 'capa' ? 'previewCapa' : 'previewPresentes');
@@ -652,6 +630,7 @@ function previewMidia(tipo) {
   const url = URL.createObjectURL(file);
   box.innerHTML = `<img src="${url}" alt="${tipo}">`;
   if (tipo === 'capa') renderEditorStage();
+  if (tipo === 'presentes') { selecionadoTipo = 'gift'; renderEditorStage(); }
 }
 
 function validarEPreviewVideo() {
@@ -660,35 +639,34 @@ function validarEPreviewVideo() {
   const info = document.getElementById('videoSizeInfo');
   const file = input.files[0];
   if (!file) { info.textContent = 'Limite: 50 MB'; info.className = 'muted'; return; }
-
   const mb = (file.size / (1024 * 1024)).toFixed(2);
   if (file.size > MAX_VIDEO_BYTES) {
-    info.textContent = `❌ ${mb} MB — excede o limite de 50 MB! Comprima o vídeo.`;
+    info.textContent = `❌ ${mb} MB — excede 50 MB!`;
     info.className = 'size-err';
     input.value = '';
-    box.innerHTML = 'Vídeo muito grande. Use o botão "Comprimir vídeo".';
-    showToast('O vídeo excede 50 MB. Use o botão Comprimir vídeo.', 'error');
+    box.innerHTML = 'Vídeo muito grande. Use "Comprimir vídeo".';
+    showToast('O vídeo excede 50 MB.', 'error');
     return;
   }
-
-  info.textContent = `✅ ${mb} MB (dentro do limite)`;
+  info.textContent = `✅ ${mb} MB`;
   info.className = 'size-ok';
-  const url = URL.createObjectURL(file);
-  box.innerHTML = `<video src="${url}" controls muted></video>`;
+  box.innerHTML = `<video src="${URL.createObjectURL(file)}" controls muted></video>`;
   renderEditorStage();
 }
 
-// ============================================================
-// EDITOR DE HOTSPOTS (LINKS)
-// ============================================================
+function garantirBotaoPresentes() {
+  const temImg = Boolean(document.getElementById('filePresentes').files[0] || document.getElementById('urlPresentes').value);
+  if (!temImg) { showToast('Envie primeiro a imagem de Sugestão de presentes.', 'error'); return; }
+  const onde = document.getElementById('cSuggestionOnde').value;
+  setModoEditor(onde === 'capa' ? 'capa' : 'video');
+  selecionadoTipo = 'gift';
+  renderEditorStage();
+}
+
 function adicionarLink() {
-  linksAtuais.push({
-    label: 'Confirmar presença',
-    url: 'https://',
-    onde: modoEditor,
-    x: 20, y: 70, w: 60, h: 10
-  });
+  linksAtuais.push({ label: 'Confirmar presença', url: 'https://', onde: modoEditor, x: 20, y: 70, w: 60, h: 10 });
   linkSelecionado = linksAtuais.length - 1;
+  selecionadoTipo = 'link';
   renderLinksEditor();
   renderEditorStage();
 }
@@ -709,10 +687,7 @@ function setModoEditor(modo) {
 
 function renderLinksEditor() {
   const el = document.getElementById('linksEditor');
-  if (!linksAtuais.length) {
-    el.innerHTML = '<p class="muted">Nenhum link adicionado ainda.</p>';
-    return;
-  }
+  if (!linksAtuais.length) { el.innerHTML = '<p class="muted">Nenhum link adicionado ainda.</p>'; return; }
   el.innerHTML = linksAtuais.map((lk, i) => `
     <div class="convite-link-row">
       <input value="${escapeHtml(lk.label)}" placeholder="Texto" oninput="linksAtuais[${i}].label=this.value;renderEditorStage()">
@@ -737,53 +712,72 @@ function renderEditorStage() {
   if (modoEditor === 'capa' && urlCapa) {
     mediaHtml = `<img src="${urlCapa}" alt="Capa">`;
   } else if (modoEditor === 'video' && urlVideo) {
-    mediaHtml = `
-      <video id="editorVideoEl" src="${urlVideo}" controls muted></video>
-      <button type="button" class="btn-pular-video" onclick="pularVideo('editorVideoEl')">Pular vídeo</button>
-    `;
+    mediaHtml = `<video id="editorVideoEl" src="${urlVideo}" controls muted></video><button type="button" class="btn-pular-video" onclick="pularVideo('editorVideoEl')">Pular vídeo</button>`;
   } else {
     mediaHtml = `<div class="muted" style="color:#aaa;text-align:center;padding:12px;">Envie ${modoEditor === 'capa' ? 'a capa' : 'o vídeo'} para posicionar os links.</div>`;
   }
 
   const hotspotsHtml = linksAtuais.map((lk, i) => {
     if (lk.onde !== modoEditor) return '';
-    return `<div class="convite-editor-hotspot ${i===linkSelecionado?'selecionado':''}" data-idx="${i}"
+    const sel = selecionadoTipo === 'link' && i === linkSelecionado ? 'selecionado' : '';
+    return `<div class="convite-editor-hotspot ${sel}" data-kind="link" data-idx="${i}"
       style="left:${lk.x}%;top:${lk.y}%;width:${lk.w}%;height:${lk.h}%;">
       <span>${escapeHtml(lk.label || 'Link')}</span>
-      <div class="convite-editor-resize" data-resize="${i}"></div>
+      <div class="convite-editor-resize" data-resize="link"></div>
     </div>`;
   }).join('');
 
-  stage.innerHTML = `${mediaHtml}<div class="convite-editor-hotspots">${hotspotsHtml}</div>`;
+  const temPresentes = Boolean(document.getElementById('filePresentes').files[0] || document.getElementById('urlPresentes').value);
+  const ondePresentes = document.getElementById('cSuggestionOnde').value;
+  let giftHtml = '';
+  if (temPresentes && (
+    (modoEditor === 'video' && (ondePresentes === 'video' || ondePresentes === 'ambos')) ||
+    (modoEditor === 'capa'  && (ondePresentes === 'capa'  || ondePresentes === 'ambos'))
+  )) {
+    const pos = modoEditor === 'capa' ? giftPosCapa : giftPosVideo;
+    const sel = selecionadoTipo === 'gift' ? 'selecionado' : '';
+    giftHtml = `<div class="convite-editor-hotspot gift ${sel}" data-kind="gift"
+      style="left:${pos.x}%;top:${pos.y}%;width:${pos.w}%;height:${pos.h}%;">
+      <span>🎁 Presentes</span>
+      <div class="convite-editor-resize" data-resize="gift"></div>
+    </div>`;
+  }
+
+  stage.innerHTML = `${mediaHtml}<div class="convite-editor-hotspots">${hotspotsHtml}${giftHtml}</div>`;
   ativarArrasteHotspots(stage);
 }
 
 function ativarArrasteHotspots(stage) {
   stage.querySelectorAll('.convite-editor-hotspot').forEach(el => {
     el.addEventListener('pointerdown', e => {
+      const kind = el.dataset.kind;
       const idx = Number(el.dataset.idx);
       const isResize = e.target.classList.contains('convite-editor-resize');
-      linkSelecionado = idx;
+      selecionadoTipo = kind;
+      if (kind === 'link') linkSelecionado = idx;
       e.stopPropagation();
       el.setPointerCapture(e.pointerId);
+      stage.querySelectorAll('.convite-editor-hotspot').forEach(h => h.classList.remove('selecionado'));
+      el.classList.add('selecionado');
 
       const rect = stage.getBoundingClientRect();
       const startX = e.clientX, startY = e.clientY;
-      const orig = { ...linksAtuais[idx] };
+      const targetObj = kind === 'gift' ? (modoEditor === 'capa' ? giftPosCapa : giftPosVideo) : linksAtuais[idx];
+      const orig = { ...targetObj };
 
       const onMove = ev => {
         const dx = ((ev.clientX - startX) / rect.width) * 100;
         const dy = ((ev.clientY - startY) / rect.height) * 100;
         if (isResize) {
-          linksAtuais[idx].w = Math.max(10, Math.min(100 - orig.x, orig.w + dx));
-          linksAtuais[idx].h = Math.max(5, Math.min(100 - orig.y, orig.h + dy));
-          el.style.width = linksAtuais[idx].w + '%';
-          el.style.height = linksAtuais[idx].h + '%';
+          targetObj.w = Math.max(12, Math.min(100 - orig.x, orig.w + dx));
+          targetObj.h = Math.max(6, Math.min(100 - orig.y, orig.h + dy));
+          el.style.width = targetObj.w + '%';
+          el.style.height = targetObj.h + '%';
         } else {
-          linksAtuais[idx].x = Math.max(0, Math.min(100 - orig.w, orig.x + dx));
-          linksAtuais[idx].y = Math.max(0, Math.min(100 - orig.h, orig.y + dy));
-          el.style.left = linksAtuais[idx].x + '%';
-          el.style.top = linksAtuais[idx].y + '%';
+          targetObj.x = Math.max(0, Math.min(100 - orig.w, orig.x + dx));
+          targetObj.y = Math.max(0, Math.min(100 - orig.h, orig.y + dy));
+          el.style.left = targetObj.x + '%';
+          el.style.top = targetObj.y + '%';
         }
       };
       const onUp = () => {
@@ -796,16 +790,11 @@ function ativarArrasteHotspots(stage) {
   });
 }
 
-// ============================================================
-// SALVAR / CARREGAR / AUTODESTRUIÇÃO
-// ============================================================
 function novoConvite() {
   document.getElementById('conviteId').value = '';
   document.getElementById('cNome').value = '';
   document.getElementById('cAniversariante').value = '';
   document.getElementById('cData').value = '';
-  document.getElementById('cHora').value = '';
-  document.getElementById('cLocal').value = '';
   document.getElementById('cInfo').value = '';
   document.getElementById('cSuggestionOnde').value = 'video';
   document.getElementById('cPublicado').value = 'true';
@@ -823,6 +812,9 @@ function novoConvite() {
   document.getElementById('uploadStatus').textContent = '';
   document.getElementById('editorTitle').textContent = '💌 Novo convite interativo';
   linksAtuais = [];
+  giftPosVideo = { x: 38, y: 76, w: 35, h: 10 };
+  giftPosCapa  = { x: 38, y: 80, w: 35, h: 10 };
+  selecionadoTipo = null;
   renderLinksEditor();
   renderEditorStage();
   atualizarPreviewExpiracao();
@@ -830,11 +822,10 @@ function novoConvite() {
 
 async function salvarConvite() {
   if (!auth.currentUser) { showToast('Faça login primeiro.', 'error'); return; }
-
   const nome = document.getElementById('cNome').value.trim();
   const data = document.getElementById('cData').value;
   if (!nome) { showToast('Informe o nome do evento/convite.', 'error'); return; }
-  if (!data) { showToast('Informe a data da festa (para a autodestruição).', 'error'); return; }
+  if (!data) { showToast('Informe a data da festa.', 'error'); return; }
 
   const btn = document.getElementById('btnSalvar');
   const status = document.getElementById('uploadStatus');
@@ -851,45 +842,23 @@ async function salvarConvite() {
     let urlPresentes = document.getElementById('urlPresentes').value;
     const existente = convites.find(x => x.id === id);
     const paths = Array.isArray(existente?.midiaPaths) ? [...existente.midiaPaths] : [];
-
     const addPath = p => { if (!paths.includes(p)) paths.push(p); };
 
-    if (fileCapa) {
-      status.textContent = 'Enviando capa para o GitHub...';
-      const p = `convites-midias/${id}/capa.png`;
-      urlCapa = await uploadParaGithub(fileCapa, p);
-      addPath(p);
-    }
-    if (fileVideo) {
-      if (fileVideo.size > MAX_VIDEO_BYTES) throw new Error('Vídeo excede 50 MB.');
-      status.textContent = 'Enviando vídeo para o GitHub...';
-      const p = `convites-midias/${id}/video.mp4`;
-      urlVideo = await uploadParaGithub(fileVideo, p);
-      addPath(p);
-    }
-    if (filePresentes) {
-      status.textContent = 'Enviando imagem de presentes para o GitHub...';
-      const p = `convites-midias/${id}/presentes.png`;
-      urlPresentes = await uploadParaGithub(filePresentes, p);
-      addPath(p);
-    }
+    if (fileCapa) { status.textContent = 'Enviando capa...'; const p = `convites-midias/${id}/capa.png`; urlCapa = await uploadParaGithub(fileCapa, p); addPath(p); }
+    if (fileVideo) { status.textContent = 'Enviando vídeo...'; const p = `convites-midias/${id}/video.mp4`; urlVideo = await uploadParaGithub(fileVideo, p); addPath(p); }
+    if (filePresentes) { status.textContent = 'Enviando presentes...'; const p = `convites-midias/${id}/presentes.png`; urlPresentes = await uploadParaGithub(filePresentes, p); addPath(p); }
 
     const doc = {
-      id,
-      nome,
+      id, nome,
       aniversariante: document.getElementById('cAniversariante').value.trim(),
       data,
-      hora: document.getElementById('cHora').value,
-      local: document.getElementById('cLocal').value.trim(),
       info: document.getElementById('cInfo').value.trim(),
       publicado: document.getElementById('cPublicado').value === 'true',
       suggestionOnde: document.getElementById('cSuggestionOnde').value,
-      urlCapa,
-      urlVideo,
-      urlPresentes,
-      capaUrl: urlCapa,
-      videoUrl: urlVideo,
-      presentesUrl: urlPresentes,
+      suggestionPosition: giftPosVideo,
+      suggestionPositionCapa: giftPosCapa,
+      urlCapa, urlVideo, urlPresentes,
+      capaUrl: urlCapa, videoUrl: urlVideo, presentesUrl: urlPresentes,
       midiaPaths: paths,
       links: linksAtuais,
       expiraEm: calcularDataExpiracao(data),
@@ -924,11 +893,7 @@ function renderLista() {
   const busca = (document.getElementById('buscaConvite').value || '').toLowerCase();
   const el = document.getElementById('listaConvites');
   const filtrados = convites.filter(c => (c.nome || '').toLowerCase().includes(busca));
-
-  if (!filtrados.length) {
-    el.innerHTML = '<p class="muted">Nenhum convite salvo.</p>';
-    return;
-  }
+  if (!filtrados.length) { el.innerHTML = '<p class="muted">Nenhum convite salvo.</p>'; return; }
 
   el.innerHTML = filtrados.map(c => {
     const exp = estaExpirado(c);
@@ -936,17 +901,17 @@ function renderLista() {
     const linkCliente = getLinkCliente(c.id);
     return `
       <div class="convite-list-card">
-        <div>
+        <div style="min-width:0;flex:1;">
           <div style="font-weight:700;font-size:15px;">${escapeHtml(c.nome)}</div>
           <div style="margin-top:4px;">
-            <span class="badge ${exp ? 'badge-expirado' : 'badge-ativo'}">${exp ? '🔥 Expirado (autodestruição)' : '✅ Ativo'}</span>
+            <span class="badge ${exp ? 'badge-expirado' : 'badge-ativo'}">${exp ? '🔥 Expirado' : '✅ Ativo'}</span>
             ${c.publicado === false ? '<span class="badge badge-auto">⏸ Pausado</span>' : ''}
-            <span class="muted">Festa: ${escapeHtml((c.data||'').split('-').reverse().join('/'))} · Expira em: ${dataExp}</span>
+            <span class="muted">Festa: ${escapeHtml((c.data||'').split('-').reverse().join('/'))} · Expira: ${dataExp}</span>
           </div>
           <div class="muted" style="margin-top:4px;word-break:break-all;">Link: ${escapeHtml(linkCliente)}</div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-ghost btn-sm" onclick="copiarLinkConvite('${c.id}')">🔗 Copiar link</button>
+        <div class="convite-list-actions">
+          <button class="btn btn-ghost btn-sm" onclick="copiarLinkConvite('${c.id}')">🔗 Copiar</button>
           <a class="btn btn-ghost btn-sm" href="${escapeHtml(linkCliente)}" target="_blank" rel="noopener noreferrer">👁 Abrir</a>
           <button class="btn btn-ghost btn-sm" onclick="editarConvite('${c.id}')">✏️ Editar</button>
           <button class="btn btn-danger btn-sm" onclick="excluirConvite('${c.id}')">🗑 Excluir</button>
@@ -967,8 +932,6 @@ function editarConvite(id) {
   document.getElementById('cNome').value = c.nome || '';
   document.getElementById('cAniversariante').value = c.aniversariante || '';
   document.getElementById('cData').value = c.data || '';
-  document.getElementById('cHora').value = c.hora || '';
-  document.getElementById('cLocal').value = c.local || '';
   document.getElementById('cInfo').value = c.info || '';
   document.getElementById('cSuggestionOnde').value = c.suggestionOnde || 'video';
   document.getElementById('cPublicado').value = c.publicado === false ? 'false' : 'true';
@@ -980,6 +943,9 @@ function editarConvite(id) {
   document.getElementById('previewPresentes').innerHTML = presentes ? `<img src="${presentes}">` : 'Sem imagem';
   document.getElementById('editorTitle').textContent = '✏️ Editando: ' + (c.nome || '');
   linksAtuais = Array.isArray(c.links) ? JSON.parse(JSON.stringify(c.links)) : [];
+  giftPosVideo = c.suggestionPosition ? { ...c.suggestionPosition } : { x: 38, y: 76, w: 35, h: 10 };
+  giftPosCapa  = c.suggestionPositionCapa ? { ...c.suggestionPositionCapa } : { x: 38, y: 80, w: 35, h: 10 };
+  selecionadoTipo = null;
   renderLinksEditor();
   renderEditorStage();
   atualizarPreviewExpiracao();
@@ -990,9 +956,7 @@ async function excluirConvite(id) {
   if (!confirm('Excluir este convite e remover suas mídias do GitHub?')) return;
   const c = convites.find(x => x.id === id);
   if (c && Array.isArray(c.midiaPaths)) {
-    for (const p of c.midiaPaths) {
-      await removerDoGithub(p).catch(() => {});
-    }
+    for (const p of c.midiaPaths) await removerDoGithub(p).catch(() => {});
   }
   await db.collection(COLLECTION).doc(id).delete();
   showToast('Convite removido ✓', 'success');
@@ -1002,13 +966,10 @@ async function excluirConvite(id) {
 async function limparExpirados() {
   const expirados = convites.filter(estaExpirado);
   if (!expirados.length) { showToast('Nenhum convite expirado encontrado.', 'success'); return; }
-  if (!confirm(`Remover ${expirados.length} convite(s) expirado(s) e apagar suas mídias do GitHub?`)) return;
-
+  if (!confirm(`Remover ${expirados.length} convite(s) expirado(s)?`)) return;
   for (const c of expirados) {
     if (Array.isArray(c.midiaPaths)) {
-      for (const p of c.midiaPaths) {
-        await removerDoGithub(p).catch(() => {});
-      }
+      for (const p of c.midiaPaths) await removerDoGithub(p).catch(() => {});
     }
     await db.collection(COLLECTION).doc(c.id).delete();
   }
@@ -1016,10 +977,6 @@ async function limparExpirados() {
   carregarConvites();
 }
 
-// ============================================================
-// INICIALIZAÇÃO
-// ============================================================
-carregarConfigGithub();
 renderLinksEditor();
 renderEditorStage();
 </script>
