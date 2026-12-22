@@ -1412,7 +1412,7 @@
     </div>
   </div>
 
-  <div class="card" id="conviteEditorCard">
+  <div class="card" id="conviteCinemaEditorCard">
     <div class="card-header">
       <span class="card-title" id="editorTitle">💌 Novo convite interativo</span>
       <span class="badge badge-auto" id="expiracaoPreview">⏳ Expira no dia seguinte à festa</span>
@@ -6710,7 +6710,7 @@ async function salvarConfigGithub(showFeedback = false) {
   };
   localStorage.setItem('gh_convites_cfg', JSON.stringify(cfg));
   document.getElementById('ghStatusLabel').textContent = 'Salvando...';
-  if (auth.currentUser) {
+  if (firebase.auth().currentUser) {
     try {
       await getConfigDoc().set({ ...cfg, atualizadoEm: new Date().toISOString() }, { merge: true });
       document.getElementById('ghStatusLabel').textContent = 'Gravado (Local + Firestore) ✓';
@@ -6973,7 +6973,7 @@ function novoConvite() {
 }
 
 async function salvarConvite() {
-  if (!auth.currentUser) { showToast('Faça login primeiro.', 'error'); return; }
+  if (!firebase.auth().currentUser) { showToast('Faça login primeiro.', 'error'); return; }
   const nome = document.getElementById('cNome').value.trim();
   const data = document.getElementById('cData').value;
   if (!nome) { showToast('Informe o nome do evento/convite.', 'error'); return; }
