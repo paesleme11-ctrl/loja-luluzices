@@ -6004,42 +6004,18 @@ function mensagemErroUploadRsvp(erro) {
   return erro?.message || 'Não foi possível enviar a imagem.';
 }
 
-function uploadImagemRsvp(tipo, eventId) {
-  const input = document.getElementById(`rsvp-file-${tipo}`);
-  const arquivo = input.files[0];
+async function uploadImagemRsvp(tipo, eventId) {
+  const arquivo = document.getElementById(`rsvp-file-${tipo}`).files[0];
   const urlAtual = document.getElementById(`rsvp-f-${tipo}-url`).value.trim();
-  if (!arquivo) return Promise.resolve(urlAtual);
-  if (!arquivo.type.startsWith('image/')) return Promise.reject(new Error('Selecione um arquivo de imagem válido.'));
-  if (arquivo.size > 10 * 1024 * 1024) return Promise.reject(new Error('Cada imagem deve ter no máximo 10 MB.'));
-
-  const dados = new FormData();
-  dados.append('file', arquivo);
-  dados.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
-
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`);
-    xhr.timeout = 90000;
-    xhr.upload.onprogress = evento => {
-      if (!evento.lengthComputable) return;
-      const porcentagem = Math.round(evento.loaded / evento.total * 100);
-      const nomeTipo = { cover: 'capa', bg: 'fundo', logo: 'logo' }[tipo] || tipo;
-      document.getElementById('rsvp-form-msg').innerHTML = `<p style="color:var(--ink-muted);font-size:13px">Enviando ${nomeTipo} (${porcentagem}%)...</p>`;
-    };
-    xhr.onload = () => {
-      let resposta = {};
-      try { resposta = JSON.parse(xhr.responseText || '{}'); } catch {}
-      if (xhr.status >= 200 && xhr.status < 300 && resposta.secure_url) {
-        resolve(resposta.secure_url);
-      } else {
-        reject(new Error(resposta.error?.message || `Cloudinary respondeu com erro HTTP ${xhr.status}. Confira se o preset '${CLOUDINARY_UPLOAD_PRESET}' está configurado como Unsigned.`));
-      }
-    };
-    xhr.onerror = () => reject(new Error('Falha de rede ao enviar imagem ao Cloudinary.'));
-    xhr.ontimeout = () => reject(new Error(`O envio da imagem ${tipo} passou de 90 segundos.`));
-    xhr.onabort = () => reject(new Error(`O envio da imagem ${tipo} foi cancelado.`));
-    xhr.send(dados);
-  });
+  if (!arquivo) return urlAtual;
+  const ext = extensaoValida(arquivo, EXTENSOES_IMAGEM);
+  if (!ext) throw new Error('Selecione uma imagem PNG, JPG ou WebP.');
+  if (arquivo.size > 10 * 1024 * 1024) throw new Error('Cada imagem deve ter no máximo 10 MB.');
+  const config = getConfigGithub();
+  if (!config.owner || !config.repo || !config.token) await carregarConfigGithub();
+  const caminho = `eventos-midias/${encodeURIComponent(eventId)}/${tipo}-${Date.now()}.${ext}`;
+  document.getElementById('rsvp-form-msg').innerHTML = '<p style="color:var(--ink-muted);font-size:13px">Enviando imagem ao GitHub...</p>';
+  return uploadParaGithub(arquivo, caminho);
 }
 
 async function salvarEventoRsvp() {
@@ -6952,11 +6928,7 @@ async function salvarConvite() {
     const existente = convites.find(x => x.id === id);
     const paths = Array.isArray(existente?.midiaPaths) ? [...existente.midiaPaths] : [];
     const addPath = p => { if (!paths.includes(p)) paths.push(p); };
-    // Troca de extensão (ex.: tinha .mp4, virou .webm): some com o arquivo antigo do GitHub, pra não virar lixo.
-    const trocarPath = async (prefixo, pNovo) => {
-      const antigoPath = paths.find(p => p.startsWith(`convites-midias/${id}/${prefixo}.`) && p !== pNovo);
-      if (antigoPath) { await removerDoGithub(antigoPath).catch(() => {}); const i = paths.indexOf(antigoPath); if (i >= 0) paths.splice(i, 1); }
-    };
+    const revisao = Date.now();
     // Confere o tipo de verdade do arquivo (não o que o seletor deixou escolher) e escolhe a extensão certa.
     const prepararUpload = (file, mapa, rotulo) => {
       const ext = extensaoValida(file, mapa);
@@ -6967,22 +6939,19 @@ async function salvarConvite() {
     if (fileCapa) {
       status.textContent = 'Enviando capa...';
       const ext = prepararUpload(fileCapa, EXTENSOES_IMAGEM, 'Capa');
-      const p = `convites-midias/${id}/capa.${ext}`;
-      await trocarPath('capa', p);
+      const p = `convites-midias/${id}/capa-${revisao}.${ext}`;
       urlCapa = await uploadParaGithub(fileCapa, p); addPath(p);
     }
     if (fileVideo) {
       status.textContent = 'Enviando vídeo...';
       const ext = prepararUpload(fileVideo, EXTENSOES_VIDEO, 'Vídeo');
-      const p = `convites-midias/${id}/video.${ext}`;
-      await trocarPath('video', p);
+      const p = `convites-midias/${id}/video-${revisao}.${ext}`;
       urlVideo = await uploadParaGithub(fileVideo, p); addPath(p);
     }
     if (filePresentes) {
       status.textContent = 'Enviando presentes...';
       const ext = prepararUpload(filePresentes, EXTENSOES_IMAGEM, 'Sugestão de presentes');
-      const p = `convites-midias/${id}/presentes.${ext}`;
-      await trocarPath('presentes', p);
+      const p = `convites-midias/${id}/presentes-${revisao}.${ext}`;
       urlPresentes = await uploadParaGithub(filePresentes, p); addPath(p);
     }
 
@@ -7005,6 +6974,11 @@ async function salvarConvite() {
 
     status.textContent = 'Salvando no Firebase...';
     await db.collection(COLLECTION).doc(id).set(doc, { merge: true });
+    document.getElementById('conviteId').value = id;
+    ['fileCapa', 'fileVideo', 'filePresentes'].forEach(key => { document.getElementById(key).value = ''; });
+    document.getElementById('urlCapa').value = urlCapa;
+    document.getElementById('urlVideo').value = urlVideo;
+    document.getElementById('urlPresentes').value = urlPresentes;
     status.textContent = 'Salvo com sucesso!';
     showToast('Convite salvo com sucesso ✓', 'success');
     carregarConvites();
