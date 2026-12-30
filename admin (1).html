@@ -900,6 +900,16 @@ body.dark .sidebar{background:#1a1214}
   </div>
 
   <div class="page active" id="page-dashboard">
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span class="card-title">Meta de faturamento anual</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <select id="dashPlanoAno" onchange="renderMetaDashboard()" aria-label="Ano da meta"></select>
+          <button class="btn btn-primary btn-sm" onclick="abrirPlanoDashboard()">Detalhar metas</button>
+        </div>
+      </div>
+      <div class="card-body" id="dashPlanoResumo">Meta de 2027 · R$ 200.000</div>
+    </div>
     <!-- Seletor de mês do dashboard -->
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:12px 20px;flex-wrap:wrap;">
       <span style="font-size:12px;font-weight:700;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.8px;">📊 Período:</span>
@@ -2268,6 +2278,7 @@ async function loadFromFirebase() {
     if(fluxoSnap.exists){fluxo=JSON.parse(fluxoSnap.data().data||'[]');LS.set('fluxo',fluxo);}
     if(metasSnap.exists){metas=JSON.parse(metasSnap.data().data||'{}');LS.set('metas',metas);}
     if(currentPage==='metas') selecionarPlanoAno();
+    if(currentPage==='dashboard') renderMetaDashboard();
 
     db.collection('pedidos_pendentes').where('status','==','pendente').onSnapshot(snap=>{
       pedidosPendentesForm=snap.docs.map(d=>({...d.data(),_docId:d.id}));
@@ -3032,6 +3043,7 @@ function onDashMesChange() {
 }
 
 function renderDashboard() {
+  renderMetaDashboard();
   initDashMesFilter();
   const mesKey = getDashMesKey();
   const [anoStr, mesStr] = mesKey.split('-');
@@ -4821,6 +4833,39 @@ function calcMetasAutomaticas() {
 }
 
 // Planejamento anual de faturamento
+function abrirPlanoDashboard() {
+  const ano=document.getElementById('dashPlanoAno').value;
+  goTo('metas');
+  document.getElementById('planoAno').value=ano;
+  selecionarPlanoAno();
+  document.getElementById('planoAno').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function renderMetaDashboard() {
+  const seletor=document.getElementById('dashPlanoAno'), area=document.getElementById('dashPlanoResumo');
+  if(!seletor||!area)return;
+  const escolhido=seletor.value||'2027';
+  const anos=[...new Set(['2027',...Object.keys(planosAnuais)])].sort();
+  seletor.innerHTML=anos.map(a=>'<option value="'+a+'">'+a+'</option>').join('');
+  seletor.value=anos.includes(escolhido)?escolhido:'2027';
+  const ano=Number(seletor.value), meta=Number(planosAnuais[ano]||0);
+  if(!meta){area.textContent='Configure a meta anual em Detalhar metas.';return;}
+  const hoje=hojePlano(), parcelas=parcelasPlanoAnual(meta);
+  const feitos=parcelas.map((_,m)=>{
+    const chave=getMesKey(m,ano);
+    return chave<=hoje.slice(0,7)?getFaturamento(getVendasMes(chave),chave):0;
+  });
+  const total=feitos.reduce((a,b)=>a+b,0), falta=Math.max(0,meta-total);
+  const pct=total/meta*100;
+  let html='<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><small>Meta anual</small><div style="font-size:24px;font-weight:700">'+BRL(meta)+'</div></div><div><small>Realizado</small><div style="font-size:24px;font-weight:700;color:var(--rose)">'+BRL(total)+'</div></div><div><small>Falta para atingir</small><div style="font-size:24px;font-weight:700">'+BRL(falta)+'</div></div></div>';
+  html+='<div class="progress-bar" style="margin:12px 0"><div class="progress-fill green" style="width:'+Math.min(100,pct)+'%"></div></div><small>'+pct.toFixed(1)+'% da meta anual</small>';
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:14px">';
+  for(let t=0;t<4;t++){
+    const alvo=parcelas.slice(t*3,t*3+3).reduce((a,b)=>a+b,0);
+    const feito=feitos.slice(t*3,t*3+3).reduce((a,b)=>a+b,0);
+    html+='<div style="border:1px solid var(--border);border-radius:8px;padding:10px"><strong>'+(t+1)+'º trimestre</strong><div>'+BRL(alvo)+'</div><small>Realizado '+BRL(feito)+'</small></div>';
+  }
+  area.innerHTML=html+'</div>';
+}
 function parcelasPlanoAnual(valor) {
   const centavos = Math.round(Number(valor) * 100);
   const baseTrimestre=Math.floor(centavos/4), restoAno=centavos%4;
