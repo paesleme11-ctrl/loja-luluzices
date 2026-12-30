@@ -900,6 +900,16 @@ body.dark .sidebar{background:#1a1214}
   </div>
 
   <div class="page active" id="page-dashboard">
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span class="card-title">Meta de faturamento anual</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <select id="dashPlanoAno" onchange="renderMetaDashboard()" aria-label="Ano da meta"></select>
+          <button class="btn btn-primary btn-sm" onclick="abrirPlanoDashboard()">Detalhar metas</button>
+        </div>
+      </div>
+      <div class="card-body" id="dashPlanoResumo">Meta de 2027 · R$ 200.000</div>
+    </div>
     <!-- Seletor de mês do dashboard -->
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:12px 20px;flex-wrap:wrap;">
       <span style="font-size:12px;font-weight:700;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.8px;">📊 Período:</span>
@@ -1547,6 +1557,20 @@ body.dark .sidebar{background:#1a1214}
   </div>
 
   <div class="page" id="page-metas">
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header"><span class="card-title">Meta anual de faturamento</span></div>
+      <div class="card-body">
+        <div class="form-row cols-3">
+          <div class="form-group"><label>Ano</label><input id="planoAno" type="number" min="2000" max="2100" value="2027" onchange="selecionarPlanoAno()"></div>
+          <div class="form-group"><label>Meta anual (R$)</label><input id="planoValor" type="number" min="0.01" step="0.01" oninput="renderPlanoAnual()"></div>
+          <div class="form-group"><label>Data de acompanhamento</label><input id="planoData" type="date" onchange="renderPlanoAnual()"></div>
+        </div>
+        <button class="btn btn-primary" onclick="salvarPlanoAnual()">Salvar planejamento anual</button>
+        <p style="font-size:12px;color:var(--ink-muted);margin:8px 0">Ao salvar, a meta anual é distribuída igualmente pelos meses e atualiza as metas mensais de receita.</p>
+        <div id="planoResumo"></div>
+        <div id="planoPeriodos"></div>
+      </div>
+    </div>
     <div class="grid-2">
       <div class="card">
         <div class="card-header"><span class="card-title">Configurar Metas</span></div>
@@ -1965,6 +1989,7 @@ const LS = {
 let vendas = LS.get('vendas', []);
 let fluxo  = LS.get('fluxo',  []);
 let metas  = LS.get('metas',  {});
+let planosAnuais = LS.get('planosAnuais', {'2027': 200000});
 let pedidosPendentesForm = []; // leads do formulário externo aguardando confirmação/lançamento manual
 
 const firebaseConfigured = true;
@@ -2238,17 +2263,22 @@ async function loadFromFirebase() {
       });
       LS.set('vendas',vendas);
       if(!snap.docChanges().some(ch=>ch.doc.metadata.hasPendingWrites)&&['dashboard','vendas','tarefas'].includes(currentPage))renderPage(currentPage);
+      if(currentPage==='metas')renderPlanoAnual();
       updateTarefasBadge();
     },err=>{console.warn('Listener de vendas:',err.message);resolverVendas();});
 
     const cargaConfiguracoes=Promise.all([
       db.collection('config').doc('fluxo').get(),
-      db.collection('config').doc('metas').get()
+      db.collection('config').doc('metas').get(),
+      db.collection('config').doc('planosAnuais').get()
     ]);
     const [configSnapshots]=await Promise.all([cargaConfiguracoes,Promise.race([vendasPronta,new Promise(resolve=>setTimeout(resolve,10000))])]);
-    const [fluxoSnap,metasSnap]=configSnapshots;
+    const [fluxoSnap,metasSnap,planosSnap]=configSnapshots;
+    if(planosSnap.exists){planosAnuais=JSON.parse(planosSnap.data().data||'{}');LS.set('planosAnuais',planosAnuais);}
     if(fluxoSnap.exists){fluxo=JSON.parse(fluxoSnap.data().data||'[]');LS.set('fluxo',fluxo);}
     if(metasSnap.exists){metas=JSON.parse(metasSnap.data().data||'{}');LS.set('metas',metas);}
+    if(currentPage==='metas') selecionarPlanoAno();
+    if(currentPage==='dashboard') renderMetaDashboard();
 
     db.collection('pedidos_pendentes').where('status','==','pendente').onSnapshot(snap=>{
       pedidosPendentesForm=snap.docs.map(d=>({...d.data(),_docId:d.id}));
@@ -3013,6 +3043,7 @@ function onDashMesChange() {
 }
 
 function renderDashboard() {
+  renderMetaDashboard();
   initDashMesFilter();
   const mesKey = getDashMesKey();
   const [anoStr, mesStr] = mesKey.split('-');
@@ -4801,10 +4832,161 @@ function calcMetasAutomaticas() {
   base.innerHTML = '📊 ' + baseParts.join(' · ');
 }
 
+// Planejamento anual de faturamento
+function abrirPlanoDashboard() {
+  const ano=document.getElementById('dashPlanoAno').value;
+  goTo('metas');
+  document.getElementById('planoAno').value=ano;
+  selecionarPlanoAno();
+  document.getElementById('planoAno').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function renderMetaDashboard() {
+  const seletor=document.getElementById('dashPlanoAno'), area=document.getElementById('dashPlanoResumo');
+  if(!seletor||!area)return;
+  const escolhido=seletor.value||'2027';
+  const anos=[...new Set(['2027',...Object.keys(planosAnuais)])].sort();
+  seletor.innerHTML=anos.map(a=>'<option value="'+a+'">'+a+'</option>').join('');
+  seletor.value=anos.includes(escolhido)?escolhido:'2027';
+  const ano=Number(seletor.value), meta=Number(planosAnuais[ano]||0);
+  if(!meta){area.textContent='Configure a meta anual em Detalhar metas.';return;}
+  const hoje=hojePlano(), parcelas=parcelasPlanoAnual(meta);
+  const feitos=parcelas.map((_,m)=>{
+    const chave=getMesKey(m,ano);
+    return chave<=hoje.slice(0,7)?getFaturamento(getVendasMes(chave),chave):0;
+  });
+  const total=feitos.reduce((a,b)=>a+b,0), falta=Math.max(0,meta-total);
+  const pct=total/meta*100;
+  let html='<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><small>Meta anual</small><div style="font-size:24px;font-weight:700">'+BRL(meta)+'</div></div><div><small>Realizado</small><div style="font-size:24px;font-weight:700;color:var(--rose)">'+BRL(total)+'</div></div><div><small>Falta para atingir</small><div style="font-size:24px;font-weight:700">'+BRL(falta)+'</div></div></div>';
+  html+='<div class="progress-bar" style="margin:12px 0"><div class="progress-fill green" style="width:'+Math.min(100,pct)+'%"></div></div><small>'+pct.toFixed(1)+'% da meta anual</small>';
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:14px">';
+  for(let t=0;t<4;t++){
+    const alvo=parcelas.slice(t*3,t*3+3).reduce((a,b)=>a+b,0);
+    const feito=feitos.slice(t*3,t*3+3).reduce((a,b)=>a+b,0);
+    html+='<div style="border:1px solid var(--border);border-radius:8px;padding:10px"><strong>'+(t+1)+'º trimestre</strong><div>'+BRL(alvo)+'</div><small>Realizado '+BRL(feito)+'</small></div>';
+  }
+  area.innerHTML=html+'</div>';
+}
+function parcelasPlanoAnual(valor) {
+  const centavos = Math.round(Number(valor) * 100);
+  const baseTrimestre=Math.floor(centavos/4), restoAno=centavos%4;
+  return Array.from({length:4},(_,t)=>{
+    const trimestre=baseTrimestre+(t<restoAno?1:0);
+    return Array.from({length:3},(_,m)=>(Math.floor(trimestre/3)+(m<trimestre%3?1:0))/100);
+  }).flat();
+}
+function dataPlano(ano,mes,dia) {
+  return ano+'-'+String(mes+1).padStart(2,'0')+'-'+String(dia).padStart(2,'0');
+}
+function hojePlano() {
+  const d=new Date(); return dataPlano(d.getFullYear(),d.getMonth(),d.getDate());
+}
+function selecionarPlanoAno() {
+  const ano=Number(document.getElementById('planoAno').value);
+  document.getElementById('planoValor').value=planosAnuais[ano]||'';
+  const hoje=hojePlano();
+  document.getElementById('planoData').value=hoje.startsWith(ano+'-')?hoje:ano+'-01-01';
+  renderPlanoAnual();
+}
+function renderPlanoAnual() {
+  const ano=Number(document.getElementById('planoAno').value);
+  const valor=Number(document.getElementById('planoValor').value);
+  const data=document.getElementById('planoData').value;
+  const resumo=document.getElementById('planoResumo'), periodos=document.getElementById('planoPeriodos');
+  if(!resumo||!periodos)return;
+  if(!Number.isInteger(ano)||ano<2000||ano>2100||!(valor>0)||!data.startsWith(ano+'-')){
+    resumo.textContent='Informe uma meta positiva e uma data do ano selecionado.';periodos.innerHTML='';return;
+  }
+  const metasMes=parcelasPlanoAnual(valor), mes=Number(data.slice(5,7))-1, dia=Number(data.slice(8,10));
+  const diasMes=m=>new Date(ano,m+1,0).getDate();
+  const reais=Array.from({length:12},()=>Array(32).fill(0));
+  for(let m=0;m<12;m++){
+    const key=getMesKey(m,ano);
+    for(const v of getVendasMes(key)){
+      const origem=v.data&&v.data.startsWith(key)?v.data:v.dataFinalizacao;
+      const d=Number((origem||'').slice(8,10));
+      if(d>=1&&d<=diasMes(m))reais[m][d]+=getFaturamento([v],key);
+    }
+  }
+  const realizado=(m,inicio=1,fim=diasMes(m))=>{
+    let total=0;
+    for(let d=inicio;d<=fim;d++)if(dataPlano(ano,m,d)<=data)total+=reais[m][d];
+    return total;
+  };
+  const soma=(arr)=>arr.reduce((a,b)=>a+b,0);
+  const fatMes=metasMes.map((_,m)=>realizado(m));
+  const total=soma(fatMes), restante=Math.max(0,valor-total);
+  const mesFeitos=realizado(mes), mesFalta=Math.max(0,metasMes[mes]-mesFeitos);
+  const diasAno=(Date.UTC(ano+1,0,1)-Date.UTC(ano,mes,dia))/86400000;
+  const diasRestantes=diasMes(mes)-dia+1;
+  const inicioSemana=Math.max(1,dia-(new Date(ano,mes,dia).getDay()+6)%7);
+  const fimSemana=Math.min(diasMes(mes),dia+6-(new Date(ano,mes,dia).getDay()+6)%7);
+  const metaSemana=metasMes[mes]*(fimSemana-inicioSemana+1)/diasMes(mes);
+  const feitoAntesSemana=realizado(mes,inicioSemana,dia-1);
+  const ritmoSemana=Math.max(0,metaSemana-feitoAntesSemana)/(fimSemana-dia+1);
+  const alvoDia=metasMes[mes]/diasMes(mes);
+  const bloco=(titulo,numero,sub)=>'<div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--surface)"><div style="font-size:12px;color:var(--ink-muted)">'+titulo+'</div><strong style="font-size:20px;color:var(--ink)">'+BRL(numero)+'</strong><div style="font-size:12px;color:var(--ink-light)">'+sub+'</div></div>';
+  resumo.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:16px 0">'+
+    bloco('Faturamento acumulado',total,(total/valor*100).toFixed(1)+'% da meta anual')+
+    bloco('Falta no ano',restante,'Média necessária por dia restante '+BRL(restante/diasAno))+
+    bloco('Falta no mês',mesFalta,'Média necessária por dia restante '+BRL(mesFalta/diasRestantes))+
+    bloco('Ritmo diário da semana',ritmoSemana,'Necessário de '+dia+' a '+fimSemana+' para a meta semanal')+
+    bloco('Faturamento na data',reais[mes][dia],'Diferença para a meta diária '+BRL(Math.max(0,alvoDia-reais[mes][dia])))+'</div>';
+  const linha=(nome,meta,feito)=>'<div style="padding:10px 0;border-bottom:1px solid var(--border)"><strong>'+nome+'</strong><div style="font-size:12px;margin:4px 0">Meta '+BRL(meta)+' · Realizado '+BRL(feito)+' · Falta '+BRL(Math.max(0,meta-feito))+'</div><div class="progress-bar"><div class="progress-fill green" style="width:'+Math.min(100,meta?feito/meta*100:0)+'%"></div></div></div>';
+  let html='<h3>Semestres</h3>';
+  for(let i=0;i<2;i++)html+=linha((i+1)+'º semestre',soma(metasMes.slice(i*6,i*6+6)),soma(fatMes.slice(i*6,i*6+6)));
+  html+='<h3 style="margin-top:16px">Trimestres</h3>';
+  for(let i=0;i<4;i++)html+=linha((i+1)+'º trimestre',soma(metasMes.slice(i*3,i*3+3)),soma(fatMes.slice(i*3,i*3+3)));
+  html+='<h3 style="margin-top:16px">Meses</h3>';
+  for(let i=0;i<12;i++){
+    const nome=new Date(ano,i,1).toLocaleDateString('pt-BR',{month:'long'});
+    html+=linha(nome,metasMes[i],fatMes[i]);
+  }
+  html+='<h3 style="margin-top:16px">Semanas do mês selecionado</h3>';
+  let inicio=1, semana=1;
+  while(inicio<=diasMes(mes)){
+    const weekday=(new Date(ano,mes,inicio).getDay()+6)%7;
+    const fim=Math.min(diasMes(mes),inicio+6-weekday);
+    const alvo=metasMes[mes]*(fim-inicio+1)/diasMes(mes);
+    html+=linha('Semana '+semana+' · '+inicio+' a '+fim,alvo,realizado(mes,inicio,fim));
+    inicio=fim+1;semana++;
+  }
+  html+='<h3 style="margin-top:16px">Dias do mês selecionado</h3>';
+  for(let d=1;d<=diasMes(mes);d++)html+=linha(dataPlano(ano,mes,d),metasMes[mes]/diasMes(mes),d<=dia?reais[mes][d]:0);
+  periodos.innerHTML=html;
+}
+async function salvarPlanoAnual() {
+  const ano=Number(document.getElementById('planoAno').value), valor=Number(document.getElementById('planoValor').value);
+  if(!Number.isInteger(ano)||ano<2000||ano>2100||!Number.isFinite(valor)||valor<=0){
+    showToast('Informe ano e meta válidos.','error');return;
+  }
+  const novosPlanos={...planosAnuais,[ano]:Math.round(valor*100)/100};
+  const novasMetas={...metas};
+  parcelasPlanoAnual(valor).forEach((receita,m)=>{
+    const key=getMesKey(m,ano);
+    novasMetas[key]={...(metas[key]||{lucro:0,vendas:0,roi:0,cac:0,dias:new Date(ano,m+1,0).getDate()}),receita};
+  });
+  try {
+    if(db){
+      if(!firebase.auth().currentUser)throw new Error('Entre na conta para salvar o planejamento.');
+      const batch=db.batch();
+      batch.set(db.collection('config').doc('planosAnuais'),{data:JSON.stringify(novosPlanos)});
+      batch.set(db.collection('config').doc('metas'),{data:JSON.stringify(novasMetas)});
+      await batch.commit();
+    }
+    planosAnuais=novosPlanos;metas=novasMetas;
+    LS.set('planosAnuais',planosAnuais);save();
+    showToast(db?'Planejamento anual salvo.':'Planejamento salvo neste navegador.','success');
+    renderMetas();
+  }catch(e){showToast('Não foi possível salvar: '+e.message,'error');}
+}
+
+
 // ============================================================
 // METAS E CONFIG
 // ============================================================
 function renderMetas() {
+  if (!document.getElementById('planoData').value) selecionarPlanoAno();
+  else renderPlanoAnual();
   renderListaConjuntos();
   renderListaFontes();
   const { mes, ano } = getMesAno();
